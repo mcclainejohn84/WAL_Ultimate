@@ -13,6 +13,12 @@ es posterior a `0.9`, aunque como número decimal sería menor.
 
 ---
 
+## 0.234 — 29/11/2026 21:12
+
+- Constructor de ejércitos: si una unidad (o una de sus tropas) tiene el mismo mínimo y máximo, su cantidad sale deshabilitada con ese número puesto. Al editar una entrada guardada con otro número, se corrige al único válido. El rótulo dice "Tamaño: 5 miniaturas." en lugar de "5 a 5".
+- PDF del ejército: en "Perfiles y reglas especiales" salen todas las tropas de una unidad compuesta, justo debajo de la principal, y la fila principal dice de qué tropa es su perfil ("Manada de Bestias · Gor").
+- Los campos de texto deshabilitados se ven apagados en toda la aplicación.
+
 ## 0.233 — 29/11/2026 21:00
 
 - Orden del ejército: Renombre, Personajes, Básicas, Especiales, Singulares, y el resto al final.

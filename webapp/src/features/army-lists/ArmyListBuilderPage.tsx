@@ -18,6 +18,7 @@ import { useVisibleFactions } from '@/shared/session/useVisibleFactions'
 import { useSession } from '@/shared/session/useSession'
 import {
   computeCategoryInsertIndex,
+  tamanoFijo,
   unitInsertRank,
   computeEntryCost,
   computeListTotal,
@@ -974,12 +975,18 @@ export function ArmyListBuilderPage() {
       // unidad 0-1 SÍ tiene tamaño normal (el 0-1 limita cuántas unidades de
       // ese tipo caben en el ejército, no cuántas miniaturas la forman), así
       // que arranca en su tamaño habitual como cualquier otro regimiento.
-      quantity: detail.unitType === 'personaje' ? 1 : (detail.defaultSize ?? detail.minSize ?? 1),
+      quantity:
+        detail.unitType === 'personaje'
+          ? 1
+          : (tamanoFijo(detail.minSize, detail.maxSize) ?? detail.defaultSize ?? detail.minSize ?? 1),
       // Cada tropa arranca en su "inicial": el de la unidad para la principal
       // —el mismo campo que precarga la cantidad de cualquier otra unidad— y
       // el mínimo para las demás, que no tienen uno propio.
       troopQuantities: Object.fromEntries(
-        tropasDeLaUnidad(detail).map((tropa) => [tropa.profileId, tropa.defaultSize ?? tropa.minSize ?? 0]),
+        tropasDeLaUnidad(detail).map((tropa) => [
+          tropa.profileId,
+          tamanoFijo(tropa.minSize, tropa.maxSize) ?? tropa.defaultSize ?? tropa.minSize ?? 0,
+        ]),
       ),
       // Equipo/opciones marcadas como "por defecto" desde Administración
       // (unit_equipment_options.is_default / unit_upgrade_options.is_default)
@@ -1040,8 +1047,21 @@ export function ArmyListBuilderPage() {
     setDraft({
       editingEntryId: entry.id,
       unitId: entry.unit.id,
-      quantity: entry.unit.unitType === 'personaje' ? 1 : entry.quantity,
-      troopQuantities: { ...entry.troopQuantities },
+      // Un tamaño fijo se queda en su número aunque la entrada se guardara
+      // con otro: el campo no se puede tocar, así que es el único válido.
+      quantity:
+        entry.unit.unitType === 'personaje'
+          ? 1
+          : (tamanoFijo(entry.unit.minSize, entry.unit.maxSize) ?? entry.quantity),
+      troopQuantities: {
+        ...entry.troopQuantities,
+        ...Object.fromEntries(
+          tropasDeLaUnidad(entry.unit).flatMap((tropa) => {
+            const fijo = tamanoFijo(tropa.minSize, tropa.maxSize)
+            return fijo == null ? [] : [[tropa.profileId, fijo]]
+          }),
+        ),
+      },
       equipmentIds: new Set(entry.equipmentIds),
       upgradeIds: new Set(entry.upgradeIds),
       hasStandardBearer: entry.hasStandardBearer,
@@ -1502,7 +1522,9 @@ export function ArmyListBuilderPage() {
           otra cosa: cuántas miniaturas forman la unidad. */}
       {!isPersonaje && !esCompuestaSel && (selectedUnit.minSize != null || selectedUnit.maxSize != null) && (
         <p className="text-xs text-ink-soft">
-          Tamaño: {selectedUnit.minSize ?? 0} a {selectedUnit.maxSize ?? 'sin límite'} miniaturas.
+          {tamanoFijo(selectedUnit.minSize, selectedUnit.maxSize) != null
+            ? `Tamaño: ${selectedUnit.minSize} miniaturas.`
+            : `Tamaño: ${selectedUnit.minSize ?? 0} a ${selectedUnit.maxSize ?? 'sin límite'} miniaturas.`}
         </p>
       )}
 
@@ -1513,43 +1535,48 @@ export function ArmyListBuilderPage() {
           suma. */}
       {!isPersonaje && esCompuestaSel && (
         <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-          {tropasDeLaUnidad(selectedUnit).map((tropa) => (
-            <label key={tropa.profileId} className="block w-16">
-              {/* EL RÓTULO, EN UNA SOLA LÍNEA. La tropa principal se llama
+          {tropasDeLaUnidad(selectedUnit).map((tropa) => {
+            // Mínimo y máximo iguales: no hay nada que elegir.
+            const fijo = tamanoFijo(tropa.minSize, tropa.maxSize)
+            return (
+              <label key={tropa.profileId} className="block w-16">
+                {/* EL RÓTULO, EN UNA SOLA LÍNEA. La tropa principal se llama
                   como la unidad cuando su ficha no tiene nombre propio, y
                   "Manada de Bestias (Gors)" partido en tres renglones
                   descuadraba la fila entera. Cortado cabe, y el nombre
                   completo está en el `title`. */}
-              <span className="mb-1 block truncate text-xs font-medium text-ink-soft" title={tropa.nombre}>
-                {tropa.nombre}
-              </span>
-              <EnteroInput
-                min={0}
-                max={tropa.maxSize ?? undefined}
-                aria-label={tropa.nombre}
-                value={draft.troopQuantities[tropa.profileId] ?? 0}
-                onChange={(e) => {
-                  const bruto = e.target.value
-                  const leido = bruto === '' ? 0 : Number(bruto)
-                  let siguiente = Number.isNaN(leido) ? 0 : Math.max(0, leido)
-                  if (tropa.maxSize != null && siguiente > tropa.maxSize) siguiente = tropa.maxSize
-                  setDraft((d) => ({
-                    ...d,
-                    troopQuantities: { ...d.troopQuantities, [tropa.profileId]: siguiente },
-                  }))
-                }}
-                className="w-full rounded-sm border border-rule-dark/50 bg-parchment/70 px-1.5 py-1 text-center text-xs text-ink outline-none transition-colors focus:border-bronze focus:ring-2 focus:ring-bronze/25"
-              />
-              {/* Solo el precio. El mínimo y el máximo SIGUEN VALIENDO —no
+                <span className="mb-1 block truncate text-xs font-medium text-ink-soft" title={tropa.nombre}>
+                  {tropa.nombre}
+                </span>
+                <EnteroInput
+                  min={0}
+                  max={tropa.maxSize ?? undefined}
+                  aria-label={tropa.nombre}
+                  disabled={fijo != null}
+                  value={fijo ?? draft.troopQuantities[tropa.profileId] ?? 0}
+                  onChange={(e) => {
+                    const bruto = e.target.value
+                    const leido = bruto === '' ? 0 : Number(bruto)
+                    let siguiente = Number.isNaN(leido) ? 0 : Math.max(0, leido)
+                    if (tropa.maxSize != null && siguiente > tropa.maxSize) siguiente = tropa.maxSize
+                    setDraft((d) => ({
+                      ...d,
+                      troopQuantities: { ...d.troopQuantities, [tropa.profileId]: siguiente },
+                    }))
+                  }}
+                  className="w-full rounded-sm border border-rule-dark/50 bg-parchment/70 px-1.5 py-1 text-center text-xs text-ink outline-none transition-colors focus:border-bronze focus:ring-2 focus:ring-bronze/25 disabled:cursor-not-allowed disabled:border-rule-dark/25 disabled:bg-parchment-dark/30 disabled:text-ink-soft"
+                />
+                {/* Solo el precio. El mínimo y el máximo SIGUEN VALIENDO —no
                   dejan guardar si no se cumplen—, pero escritos bajo cada
                   campo eran tres rangos repetidos en una fila de tres
                   cuadros. */}
-              <p className="mt-0.5 text-micro tabular-nums text-ink-soft/70">
-                {tropa.cost} pts/m
-                {!tropa.countsTowardSize && <> · no suma</>}
-              </p>
-            </label>
-          ))}
+                <p className="mt-0.5 text-micro tabular-nums text-ink-soft/70">
+                  {tropa.cost} pts/m
+                  {!tropa.countsTowardSize && <> · no suma</>}
+                </p>
+              </label>
+            )
+          })}
         </div>
       )}
 
@@ -1560,7 +1587,8 @@ export function ArmyListBuilderPage() {
             type="number"
             min={0}
             max={effectiveMaxSize}
-            value={draft.quantity}
+            disabled={tamanoFijo(selectedUnit.minSize, selectedUnit.maxSize) != null}
+            value={tamanoFijo(selectedUnit.minSize, selectedUnit.maxSize) ?? draft.quantity}
             onChange={(e) => {
               const raw = e.target.value
               const parsed = raw === '' ? 0 : Number(raw)

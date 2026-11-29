@@ -635,9 +635,25 @@ export async function exportArmyListToPdf(
     // hoja busca "Jules el Bretón", no "Paladín Bretoniano". Como el nombre
     // forma parte de la fila, dos personajes bautizados distinto ya no se
     // pisan al descartar repetidos, aunque compartan perfil.
+    // En una unidad COMPUESTA la fila principal dice además de qué tropa es
+    // su perfil ("Manada de Bestias · Gor"): debajo van las demás.
+    const nombreDeLaPrincipal = unit.profiles.base?.name?.trim()
     const filas: FilaPerfil[] = [
-      { datos: filaEstadisticas(nombreDeLaEntrada(entry), unit.profiles.base), reglas: rulesText },
+      {
+        datos: filaEstadisticas(
+          unit.profiles.tropas.length > 0 && nombreDeLaPrincipal && nombreDeLaPrincipal !== unit.name
+            ? `${nombreDeLaEntrada(entry)} · ${nombreDeLaPrincipal}`
+            : nombreDeLaEntrada(entry),
+          unit.profiles.base,
+        ),
+        reglas: rulesText,
+      },
     ]
+    // LAS DEMÁS TROPAS, todas y justo debajo de la principal: son la misma
+    // unidad, y sin su perfil en la hoja no hay con qué jugarlas.
+    for (const tropa of unit.profiles.tropas) {
+      filas.push({ datos: filaEstadisticas(`• ${tropa.name?.trim() || 'Tropa'}`, tropa), reglas: '' })
+    }
 
     const montura = entry.mountProfileId ? unit.profiles.montura.find((p) => p.id === entry.mountProfileId) : null
     if (montura) {

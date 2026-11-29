@@ -55,6 +55,15 @@ export interface EntryCostInput {
  * valga a todos los efectos sin tener que acordarse en cada pantalla.
  */
 /**
+ * El tamaño, si no se puede elegir: el mínimo y el máximo son el mismo número.
+ * null = se elige (o no hay límites). En el constructor el campo de esa
+ * cantidad sale deshabilitado con ese número puesto.
+ */
+export function tamanoFijo(minSize: number | null | undefined, maxSize: number | null | undefined): number | null {
+  return minSize != null && maxSize != null && minSize === maxSize ? minSize : null
+}
+
+/**
  * Las tropas de una unidad, con su precio por miniatura: la PRINCIPAL (el
  * perfil base, a `baseCost`) y después las secundarias. En una unidad normal
  * es una sola.

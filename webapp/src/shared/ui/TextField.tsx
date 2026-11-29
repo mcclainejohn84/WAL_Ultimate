@@ -39,6 +39,7 @@ export function TextField({ label, error, className, id, type, onChange, onKeyDo
         className={clsx(
           'w-full rounded-sm border bg-parchment/70 px-3 py-1 text-xs text-ink outline-none transition-colors',
           'focus:border-bronze focus:ring-2 focus:ring-bronze/25',
+          'disabled:cursor-not-allowed disabled:bg-parchment-dark/30 disabled:text-ink-soft',
           error ? 'border-danger' : 'border-rule-dark/50',
           className,
         )}
