@@ -13,6 +13,14 @@ es posterior a `0.9`, aunque como número decimal sería menor.
 
 ---
 
+## 0.233 — 29/11/2026 21:00
+
+- Orden del ejército: Renombre, Personajes, Básicas, Especiales, Singulares, y el resto al final.
+  - Las pestañas del explorador del constructor salen siempre en ese orden, sin depender del orden de las categorías del catálogo.
+  - Una unidad nueva cae en su sitio según ese orden: un personaje de renombre, delante de los personajes normales.
+  - "Ordenar por Categoría" también pone a los de renombre delante.
+  - Las listas ya hechas no se reordenan solas; "Ordenar por Categoría" las pone en este orden.
+
 ## 0.232 — 29/11/2026 14:47
 
 - Las campañas de un personaje (sus sellos en la ficha y el selector al editarlo) ya no llevan la miniatura de la imagen de la campaña: solo el nombre. La imagen se ve únicamente en la sección de Campañas.

@@ -18,6 +18,7 @@ import { useVisibleFactions } from '@/shared/session/useVisibleFactions'
 import { useSession } from '@/shared/session/useSession'
 import {
   computeCategoryInsertIndex,
+  unitInsertRank,
   computeEntryCost,
   computeListTotal,
   equipoDeLaTropa,
@@ -99,7 +100,6 @@ function etiquetaDeSeccion(cat: string): string {
   return cat === SECCION_ESPECIALES ? 'Renombre' : cat
 }
 
-/** En qué pestaña del explorador se enseña una unidad. Ver SECCION_ESPECIALES. */
 /**
  * "10 Gor · 15 Ungor" para una unidad compuesta; null para una normal, que no
  * tiene nada que desglosar.
@@ -112,6 +112,7 @@ function desgloseDeTropas(entry: ArmyListEntry): string | null {
   return partes.length === 0 ? null : partes.map((p) => `${p.cuantas} ${p.nombre}`).join(' · ')
 }
 
+/** En qué pestaña del explorador se enseña una unidad. Ver SECCION_ESPECIALES. */
 function seccionDeUnidad(unidad: { isSpecialCharacter: boolean; categoryName: string | null }): string {
   return unidad.isSpecialCharacter ? SECCION_ESPECIALES : (unidad.categoryName ?? SIN_CATEGORIA_KEY)
 }
@@ -928,11 +929,24 @@ export function ArmyListBuilderPage() {
       u.active &&
       (!u.isSpecialCharacter || (mostrarRenombre && esVisiblePara(u, user?.id))),
   )
-  const categoryNames: string[] = []
+  // Las pestañas, en el orden del ejército: Renombre, Personajes, Básicas,
+  // Especiales, Singulares y el resto como vengan (ver unitInsertRank). No
+  // basta con el orden del catálogo: los de renombre son Personajes para él.
+  const codigoDeCategoria = new Map((categories ?? []).map((c) => [c.id, c.code]))
+  const puestoDeSeccion = new Map<string, number>()
   for (const u of unitsForFaction) {
     const key = seccionDeUnidad(u)
-    if (!categoryNames.includes(key)) categoryNames.push(key)
+    if (puestoDeSeccion.has(key)) continue
+    const code = u.categoryId != null ? codigoDeCategoria.get(u.categoryId) : undefined
+    puestoDeSeccion.set(
+      key,
+      unitInsertRank({ isSpecialCharacter: u.isSpecialCharacter, category: code ? { code } : null }),
+    )
   }
+  // `sort` es estable: las del mismo puesto quedan en el orden del catálogo.
+  const categoryNames = [...puestoDeSeccion.keys()].sort(
+    (a, b) => (puestoDeSeccion.get(a) ?? 0) - (puestoDeSeccion.get(b) ?? 0),
+  )
   const effectiveCategory =
     browseCategory != null && categoryNames.includes(browseCategory) ? browseCategory : (categoryNames[0] ?? null)
   const searchLower = unitSearch.trim().toLowerCase()
@@ -1151,12 +1165,9 @@ export function ArmyListBuilderPage() {
         return next
       })
     } else {
-      // Coloca la entrada nueva junto a las de su misma categoría (Personajes,
-      // Básicas, Especiales, Singulares, resto), como hacía antes el servidor.
-      const insertIndex = computeCategoryInsertIndex(
-        currentEntries.map((e) => ({ unit: { category: e.unit.category } })),
-        { category: selectedUnit.category },
-      )
+      // Coloca la entrada nueva junto a las de su mismo puesto (Renombre,
+      // Personajes, Básicas, Especiales, Singulares, resto).
+      const insertIndex = computeCategoryInsertIndex(currentEntries, selectedUnit)
       const next = currentEntries.slice()
       next.splice(insertIndex, 0, entryObj)
       setEntries(next)

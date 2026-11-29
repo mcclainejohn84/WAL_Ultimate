@@ -10,7 +10,7 @@ import { exec, execBatch, query, queryOne, type BatchStatement } from '@/data/sq
 import { queryLocal } from '@/data/sqlite/localCatalog'
 import { UnitRepository } from '@/data/repositories/unitRepository'
 import { FactionRepository } from '@/data/repositories/factionRepository'
-import { computeCategoryInsertIndex } from '@/domain/armyValidation'
+import { computeCategoryInsertIndex, type UnidadConPuesto } from '@/domain/armyValidation'
 import type {
   ArmyList,
   ArmyListDetail,
@@ -868,7 +868,7 @@ export const ArmyListRepository = {
    * entrada creada.
    *
    * La posición por defecto de la entrada nueva no es simplemente "al final":
-   * se agrupa junto a las de su misma categoría (Personajes, luego Básicas,
+   * se agrupa junto a las de su mismo puesto (Renombre, Personajes, Básicas,
    * Especiales, Singulares, y el resto al final — ver
    * domain/armyValidation.ts#computeCategoryInsertIndex), respetando el orden
    * en el que ya estuvieran las demás entradas (incluida cualquier
@@ -889,25 +889,29 @@ export const ArmyListRepository = {
     // la que se va a añadir), consultada de una sola vez contra el catálogo
     // local (sql.js) — no hace falta ir al Worker para esto.
     const unitIds = [...new Set([...existingRows.map((r) => r.unitId), input.unitId])]
-    const categoryByUnitId = new Map<number, string | null>()
+    const puestoDe = new Map<number, UnidadConPuesto>()
     if (unitIds.length > 0) {
-      const categoryRows = await queryLocal<{ unitId: number; code: string | null }>(
-        `SELECT u.id AS unit_id, uc.code AS code FROM units u
+      const categoryRows = await queryLocal<{ unitId: number; puesto: UnidadConPuesto }>(
+        `SELECT u.id AS unit_id, u.is_special_character, uc.code AS code FROM units u
          LEFT JOIN unit_categories uc ON uc.id = u.category_id
          WHERE u.id IN (${unitIds.map(() => '?').join(',')})`,
         unitIds,
-        (row) => ({ unitId: row.unit_id as number, code: (row.code as string | null) ?? null }),
+        (row) => ({
+          unitId: row.unit_id as number,
+          puesto: {
+            // Renombre va por delante de los Personajes (ver unitInsertRank).
+            isSpecialCharacter: Boolean(row.is_special_character),
+            category: row.code ? { code: row.code as string } : null,
+          },
+        }),
       )
-      for (const r of categoryRows) categoryByUnitId.set(r.unitId, r.code)
+      for (const r of categoryRows) puestoDe.set(r.unitId, r.puesto)
     }
-    const categoryOf = (unitId: number) => {
-      const code = categoryByUnitId.get(unitId)
-      return code ? { code } : null
-    }
+    const categoryOf = (unitId: number): UnidadConPuesto => puestoDe.get(unitId) ?? { category: null }
 
     const insertIndex = computeCategoryInsertIndex(
-      existingRows.map((r) => ({ unit: { category: categoryOf(r.unitId) } })),
-      { category: categoryOf(input.unitId) },
+      existingRows.map((r) => ({ unit: categoryOf(r.unitId) })),
+      categoryOf(input.unitId),
     )
 
     const entryId = await exec(

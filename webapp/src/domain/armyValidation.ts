@@ -276,41 +276,60 @@ export function validateEntryInput(
 }
 
 /**
- * Orden por defecto al AÑADIR una unidad nueva a la lista (no es un orden que
- * se reimponga sobre la lista entera en cada render — el usuario puede
- * reordenar libremente después a mano, ver ArmyListRepository.reorderEntries
- * — solo decide en qué posición cae una unidad recién añadida): primero
- * Personajes, luego Básicas, Especiales y Singulares, y el resto (Asedio,
- * Bestia, o sin categoría) al final, en ese orden.
+ * EL ORDEN DE UN EJÉRCITO: Renombre, Personajes, Básicas, Especiales,
+ * Singulares, y el resto (Asedio, Bestia, o sin categoría) al final.
+ *
+ * Renombre no es una categoría: un personaje de renombre CUENTA como Personaje
+ * (ver Unit.isSpecialCharacter). Por eso el rango se pide por unidad y no por
+ * categoría, y va por delante de todos.
+ *
+ * Se usa al AÑADIR una unidad (en qué posición cae: el usuario puede
+ * reordenar a mano después, ver ArmyListRepository.reorderEntries), en las
+ * pestañas del explorador del constructor, en el orden "Categoría" y en el
+ * panel de orden de batalla. No es un orden que se reimponga sobre la lista
+ * entera en cada render.
  */
 const CATEGORY_INSERT_ORDER: Record<string, number> = {
-  PERSONAJE: 0,
-  BASICA: 1,
-  ESPECIAL: 2,
-  SINGULAR: 3,
+  PERSONAJE: 1,
+  BASICA: 2,
+  ESPECIAL: 3,
+  SINGULAR: 4,
 }
-const DEFAULT_CATEGORY_INSERT_RANK = 4
+/** Los personajes de renombre, antes que nadie. */
+export const RANGO_DE_RENOMBRE = 0
+const DEFAULT_CATEGORY_INSERT_RANK = 5
 
 export function categoryInsertRank(categoryCode: string | null | undefined): number {
   if (categoryCode == null) return DEFAULT_CATEGORY_INSERT_RANK
   return CATEGORY_INSERT_ORDER[categoryCode] ?? DEFAULT_CATEGORY_INSERT_RANK
 }
 
+/** Lo mínimo de una unidad para saber en qué puesto del ejército va. */
+export interface UnidadConPuesto {
+  isSpecialCharacter?: boolean
+  category: { code: string } | null
+}
+
+/** El puesto de una unidad en el orden del ejército (ver arriba). */
+export function unitInsertRank(unit: UnidadConPuesto): number {
+  return unit.isSpecialCharacter ? RANGO_DE_RENOMBRE : categoryInsertRank(unit.category?.code)
+}
+
 /**
  * Calcula en qué posición (índice 0..N) debe insertarse una unidad nueva
  * dentro del orden ACTUAL de la lista (que puede ya venir alterado a mano por
- * el usuario): justo antes de la primera entrada existente cuya categoría
- * tenga un rango posterior al de la unidad nueva. Si no hay ninguna, va al
- * final. Esto respeta cualquier reordenación manual previa — solo agrupa la
- * unidad nueva con las de su misma categoría (o categorías anteriores), sin
- * reordenar nada que ya estuviera puesto.
+ * el usuario): justo antes de la primera entrada existente cuyo puesto sea
+ * posterior al de la unidad nueva. Si no hay ninguna, va al final. Esto
+ * respeta cualquier reordenación manual previa — solo agrupa la unidad nueva
+ * con las de su mismo puesto (o anteriores), sin reordenar nada que ya
+ * estuviera puesto.
  */
 export function computeCategoryInsertIndex(
-  existingEntries: Array<{ unit: { category: { code: string } | null } }>,
-  newUnit: { category: { code: string } | null },
+  existingEntries: Array<{ unit: UnidadConPuesto }>,
+  newUnit: UnidadConPuesto,
 ): number {
-  const newRank = categoryInsertRank(newUnit.category?.code)
-  const idx = existingEntries.findIndex((e) => categoryInsertRank(e.unit.category?.code) > newRank)
+  const newRank = unitInsertRank(newUnit)
+  const idx = existingEntries.findIndex((e) => unitInsertRank(e.unit) > newRank)
   return idx === -1 ? existingEntries.length : idx
 }
 
