@@ -13,6 +13,12 @@ es posterior a `0.9`, aunque como número decimal sería menor.
 
 ---
 
+## 0.235 — 30/11/2026 23:13
+
+- Hojas de Unidad (modo administrador): "Importar de CodexMaker". Se elige el .json de CodexMaker y trae a las hojas de la facción la ilustración con su encuadre, brillo, volteo y el alto de la tarjeta. No toca ningún dato de las unidades.
+  - Cada ficha (unidades, monturas y opciones con hoja) sale con la hoja del archivo que le corresponde por nombre, sin mirar mayúsculas, tildes, el "0-1", "de/del" ni plurales. La hoja de "Grupos de Apoyo" vale para cada grupo de apoyo. Las que no emparejan se eligen a mano.
+  - Las que ya tienen ilustración se respetan salvo que se marque reemplazarlas. Los personajes de renombre no entran.
+
 ## 0.234 — 29/11/2026 21:12
 
 - Constructor de ejércitos: si una unidad (o una de sus tropas) tiene el mismo mínimo y máximo, su cantidad sale deshabilitada con ese número puesto. Al editar una entrada guardada con otro número, se corrige al único válido. El rótulo dice "Tamaño: 5 miniaturas." en lugar de "5 a 5".

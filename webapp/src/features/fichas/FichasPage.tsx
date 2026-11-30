@@ -66,6 +66,7 @@ import {
   EyeIcon,
   EyeOffIcon,
   FlipHorizontalIcon,
+  FileImageIcon,
   FrameIcon,
   ImageIcon,
   ShieldIcon,
@@ -83,6 +84,7 @@ import { SheetAppendices } from '@/features/fichas/SheetAppendices'
 import { commandGroupText, monturaItems, optionsList, unifiedProfileRows } from '@/features/fichas/sheetContent'
 import { mountAsUnitDetail, upgradeAsUnitDetail } from '@/features/fichas/upgradeSheet'
 import { exportSheetsToPng, type SheetToExport } from '@/features/fichas/exportPng'
+import { ImportarDeCodexMakerModal } from '@/features/fichas/ImportarDeCodexMakerModal'
 import { exportReferenceSheet, exportSheetsToWordImages, exportSheetsToWordText } from '@/features/fichas/exportWord'
 
 const SIN_CATEGORIA_KEY = 'Sin categoría'
@@ -356,7 +358,9 @@ export function FichasPage() {
    * experiencia (ver esEditablePor). Se sigue pudiendo abrir, mirar y
    * exportar: lo que desaparece son los controles y el botón de guardar.
    */
-  const { user: usuario } = useSession()
+  const { user: usuario, actingAsAdmin } = useSession()
+  /** El diálogo de importar ilustraciones de CodexMaker está abierto. */
+  const [importando, setImportando] = useState(false)
   const fichaAjena = selectedDetail ? !esEditablePor(selectedDetail, usuario?.id) : false
 
   const isUpgradeSelected = selectedKey?.startsWith('o:') ?? false
@@ -888,7 +892,47 @@ export function FichasPage() {
 
   return (
     <div>
-      <PageHeader title="Hojas de Unidad" />
+      <PageHeader
+        title="Hojas de Unidad"
+        actions={
+          actingAsAdmin && factionId ? (
+            <Button variant="secondary" onClick={() => guarded(() => setImportando(true))}>
+              <FileImageIcon />
+              Importar de CodexMaker
+            </Button>
+          ) : undefined
+        }
+      />
+
+      {importando && factionId && (
+        <ImportarDeCodexMakerModal
+          factionId={Number(factionId)}
+          // Los personajes de renombre no: sus hojas son de su autor, y
+          // CodexMaker solo trae las de la facción.
+          destinos={[
+            ...(units ?? [])
+              .filter((u) => !u.isSpecialCharacter)
+              .map((u) => ({ clave: `u:${u.id}`, nombre: u.name, target: targetFromKey(`u:${u.id}`) })),
+            ...(sheetMounts ?? []).map((m) => ({
+              clave: `m:${m.id}`,
+              nombre: m.name ?? 'Montura',
+              target: targetFromKey(`m:${m.id}`),
+            })),
+            ...(sheetUpgrades ?? []).map((o) => ({
+              clave: `o:${o.id}`,
+              nombre: o.name,
+              target: targetFromKey(`o:${o.id}`),
+            })),
+          ]}
+          onClose={() => setImportando(false)}
+          onImportado={() => {
+            // Lo que había en memoria ya no es lo guardado.
+            sheetCache.current.clear()
+            void reloadCompletedKeys()
+            if (selectedKey) void openSheet(selectedKey)
+          }}
+        />
+      )}
 
       {/* Selector a la izquierda y, al extremo derecho de la misma fila, el
           emblema de la facción elegida — la misma ilustración que se ve en

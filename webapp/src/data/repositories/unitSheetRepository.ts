@@ -192,6 +192,29 @@ export const UnitSheetRepository = {
   },
 
   /**
+   * Claves de las fichas que YA tienen ilustración, para que una importación
+   * no las pise sin que se pida. Como getCompletedKeys: sin un byte de imagen,
+   * solo si la columna está llena.
+   */
+  async getKeysWithIllustration(factionId: number): Promise<Set<string>> {
+    const [unitRows, presentationRows] = await Promise.all([
+      query(
+        `SELECT us.unit_id AS id FROM unit_sheets us
+         JOIN units u ON u.id = us.unit_id
+         WHERE u.faction_id = ? AND (us.illu_key IS NOT NULL OR us.illu_data IS NOT NULL)`,
+        [factionId],
+        (row) => `u:${row.id as number}`,
+      ),
+      query(
+        `SELECT kind, ref_id FROM sheet_presentations WHERE illu_key IS NOT NULL OR illu_data IS NOT NULL`,
+        [],
+        (row) => `${row.kind === 'montura' ? 'm' : 'o'}:${row.ref_id as number}`,
+      ),
+    ])
+    return new Set([...unitRows, ...presentationRows])
+  },
+
+  /**
    * Guarda DE UNA VEZ toda la presentación de una ficha: el estado completo
    * del borrador que se está editando en pantalla, más las imágenes que hayan
    * cambiado.
