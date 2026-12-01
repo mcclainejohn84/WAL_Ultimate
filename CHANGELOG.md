@@ -13,6 +13,10 @@ es posterior a `0.9`, aunque como número decimal sería menor.
 
 ---
 
+## 0.236 — 01/12/2026 14:27
+
+- Fuera "Importar de CodexMaker" de Hojas de Unidad, con todo su código: ya se usó para las ilustraciones Skaven y no hace falta de forma habitual. Las ilustraciones importadas se quedan.
+
 ## 0.235 — 30/11/2026 23:13
 
 - Hojas de Unidad (modo administrador): "Importar de CodexMaker". Se elige el .json de CodexMaker y trae a las hojas de la facción la ilustración con su encuadre, brillo, volteo y el alto de la tarjeta. No toca ningún dato de las unidades.
