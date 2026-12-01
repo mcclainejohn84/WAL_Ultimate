@@ -13,6 +13,12 @@ es posterior a `0.9`, aunque como número decimal sería menor.
 
 ---
 
+## 0.237 — 01/12/2026 14:30
+
+- Hojas de Unidad: los personajes de renombre van en su propia sección, "Personajes de Renombre", delante de las demás, y no salen hasta marcar "Incluir personajes de renombre" en "Tus hojas". Cada visita empieza sin ellos.
+  - Al incluirlos nacen marcados para exportar; al quitarlos se desmarcan y no salen en las exportaciones.
+  - Los que su autor tiene ocultos no salen.
+
 ## 0.236 — 01/12/2026 14:27
 
 - Fuera "Importar de CodexMaker" de Hojas de Unidad, con todo su código: ya se usó para las ilustraciones Skaven y no hace falta de forma habitual. Las ilustraciones importadas se quedan.

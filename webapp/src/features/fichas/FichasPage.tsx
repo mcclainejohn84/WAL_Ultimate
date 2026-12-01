@@ -48,7 +48,7 @@ import {
 import { compressImageFile, MAX_EMBLEM_BYTES, MAX_ILLUSTRATION_BYTES } from '@/shared/image'
 import { useAsync } from '@/shared/hooks/useAsync'
 import { useSession } from '@/shared/session/useSession'
-import { esEditablePor } from '@/domain/personajeRenombre'
+import { esEditablePor, esVisiblePara } from '@/domain/personajeRenombre'
 import { CandadoDeAutor } from '@/shared/ui/CandadoDeAutor'
 import { PageHeader } from '@/shared/ui/PageHeader'
 import { Panel } from '@/shared/ui/Panel'
@@ -96,6 +96,9 @@ const SIN_CATEGORIA_KEY = 'Sin categoría'
  * navegador libera estas URLs solo al cerrar la pestaña, y aquí se crea una
  * por imagen elegida, así que no hace falta revocarlas a mano.
  */
+/** El título de la sección de los personajes de renombre en "Tus hojas". */
+const SECCION_RENOMBRE = 'Personajes de Renombre'
+
 function previewUrl(bytes: Uint8Array, mime: string): string {
   const buffer = new ArrayBuffer(bytes.byteLength)
   new Uint8Array(buffer).set(bytes)
@@ -247,6 +250,13 @@ export function FichasPage() {
   const [grayscale, setGrayscale] = useState(true)
   const [showFrame, setShowFrame] = useState(false)
   const [hideCompleted, setHideCompleted] = useState(false)
+  /**
+   * LOS PERSONAJES DE RENOMBRE, SOLO SI SE PIDEN. Hacer la hoja de uno es la
+   * excepción —la de siempre es la de las unidades de la facción—, así que
+   * su sección no sale hasta marcar la casilla, y no se guarda: cada visita
+   * empieza sin ellos.
+   */
+  const [incluirRenombre, setIncluirRenombre] = useState(false)
 
   // Opciones de unidad marcadas "incluir en fichas": salen como un grupo más
   // en "Tus fichas" y se pueden ver/exportar como una ficha cualquiera. Solo
@@ -275,10 +285,11 @@ export function FichasPage() {
   useEffect(() => {
     // Al cambiar de facción (o cargar la lista por primera vez), se marcan
     // todas las fichas para exportar por defecto — igual que un sheet nuevo
-    // en CodexMaker nace con su casilla marcada.
+    // en CodexMaker nace con su casilla marcada. Menos los personajes de
+    // renombre, que ni siquiera salen hasta que se piden (ver incluirRenombre).
     setExportChecks(
       new Set([
-        ...(units ?? []).map((u) => `u:${u.id}`),
+        ...(units ?? []).filter((u) => !u.isSpecialCharacter).map((u) => `u:${u.id}`),
         ...(sheetUpgrades ?? []).map((o) => `o:${o.id}`),
         ...(sheetMounts ?? []).map((m) => `m:${m.id}`),
       ]),
@@ -717,8 +728,11 @@ export function FichasPage() {
     })
   }
 
+  // Los de renombre van en su propia sección y no en la de su categoría; los
+  // que su autor tiene ocultos no salen, como en el resto de la aplicación.
+  const deRenombre = (units ?? []).filter((u) => u.isSpecialCharacter && esVisiblePara(u, usuario?.id))
   const grouped = new Map<string, UnitSummary[]>()
-  for (const unit of units ?? []) {
+  for (const unit of (units ?? []).filter((u) => !u.isSpecialCharacter)) {
     const key = unit.categoryName ?? SIN_CATEGORIA_KEY
     grouped.set(key, [...(grouped.get(key) ?? []), unit])
   }
@@ -736,6 +750,19 @@ export function FichasPage() {
   // Grupos de "Tus fichas": las categorías de unidades + un grupo con las
   // opciones de unidad marcadas "incluir en fichas" + otro con monturas.
   const groups: Array<{ title: string; entries: Array<{ key: string; name: string; completed: boolean }> }> = [
+    // Delante de todo, como en el ejército (Renombre, Personajes, Básicas…).
+    ...(incluirRenombre && deRenombre.length > 0
+      ? [
+          {
+            title: SECCION_RENOMBRE,
+            entries: deRenombre.map((u) => ({
+              key: `u:${u.id}`,
+              name: u.name,
+              completed: isCompleted(`u:${u.id}`),
+            })),
+          },
+        ]
+      : []),
     ...Array.from(grouped.entries()).map(([category, categoryUnits]) => ({
       title: category,
       entries: categoryUnits.map((u) => ({
@@ -792,7 +819,11 @@ export function FichasPage() {
   // desactivar solo el que está en marcha. ----------
   const [runningExport, setRunningExport] = useState<'png' | 'word-texto' | 'word-imagenes' | 'referencia' | null>(null)
   const [exportError, setExportError] = useState<string | null>(null)
-  const selectedIds = (units ?? []).filter((u) => exportChecks.has(`u:${u.id}`)).map((u) => u.id)
+  // Un personaje de renombre marcado no se exporta si su sección está quitada:
+  // lo que no se ve no sale en el papel.
+  const selectedIds = (units ?? [])
+    .filter((u) => exportChecks.has(`u:${u.id}`) && (!u.isSpecialCharacter || incluirRenombre))
+    .map((u) => u.id)
   const selectedUpgrades = (sheetUpgrades ?? []).filter((o) => exportChecks.has(`o:${o.id}`))
   const selectedMounts = (sheetMounts ?? []).filter((m) => exportChecks.has(`m:${m.id}`))
 
@@ -1334,6 +1365,33 @@ export function FichasPage() {
                   </button>
                 }
               >
+                {deRenombre.length > 0 && (
+                  <label className="mb-2 flex cursor-pointer items-center gap-1.5 text-xs text-ink-soft hover:text-ink">
+                    <input
+                      type="checkbox"
+                      className="accent-maroon"
+                      checked={incluirRenombre}
+                      onChange={(e) => {
+                        const si = e.target.checked
+                        setIncluirRenombre(si)
+                        // Y su sección, abierta: si no, se pide y no se ve nada.
+                        if (si) setOpenGroups((prev) => (prev ? new Set(prev).add(SECCION_RENOMBRE) : prev))
+                        // Al pedirlos nacen marcados para exportar, como
+                        // cualquier hoja; al quitarlos se desmarcan.
+                        setExportChecks((prev) => {
+                          const next = new Set(prev)
+                          for (const u of deRenombre) {
+                            if (si) next.add(`u:${u.id}`)
+                            else next.delete(`u:${u.id}`)
+                          }
+                          return next
+                        })
+                      }}
+                    />
+                    Incluir personajes de renombre
+                    <span className="text-ink-soft/60 tabular-nums">({deRenombre.length})</span>
+                  </label>
+                )}
                 <div className="max-h-[420px] space-y-2 overflow-y-auto pr-1">
                   {groups.map((group) => {
                     const open = isGroupOpen(group.title)
