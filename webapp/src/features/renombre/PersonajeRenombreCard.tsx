@@ -23,7 +23,7 @@
 // el registro de lo que pasó en una partida. Rectificar es apuntar otra cosa,
 // incluso negativa. Ver specialCharacterRepository.
 // ============================================================================
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { clsx } from 'clsx'
 import {
@@ -928,6 +928,38 @@ function fechaCorta(iso: string): string {
   return d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
+/** Lo que tiene en una bolsa de experiencia: rótulo, cifra grande sobre el máximo y su barra. */
+function Marcador({ titulo, valor, magica = false }: { titulo: string; valor: number; magica?: boolean }) {
+  return (
+    <div
+      className={clsx(
+        'rounded-sm border px-3 py-2.5',
+        magica ? 'border-bronze/35 bg-bronze/[0.06]' : 'border-rule-dark/30 bg-parchment-dark/25',
+      )}
+    >
+      <div className="flex items-baseline justify-between gap-2">
+        <span
+          className={clsx(
+            'text-micro font-semibold tracking-[0.16em] uppercase',
+            magica ? 'text-bronze' : 'text-ink-soft',
+          )}
+        >
+          {titulo}
+        </span>
+        <span
+          className={clsx('font-display text-2xl leading-none tabular-nums', magica ? 'text-bronze' : 'text-maroon')}
+        >
+          {valor}
+          <span className="font-body text-xs text-ink-soft/60"> / {EXPERIENCIA_MAXIMA}</span>
+        </span>
+      </div>
+      <div className="mt-2">
+        <BarraDeExperiencia valor={valor} size="md" sinCifra />
+      </div>
+    </div>
+  )
+}
+
 /** Una lista del libro de experiencia: fecha, puntos, motivo y quién lo apuntó si no fue su autor. */
 function LibroDeApuntes({
   apuntes,
@@ -996,11 +1028,9 @@ export function ExperienciaModal({
   /** La hoja de experiencia de BATALLA está abierta (ver ExperienciaDeBatallaModal). */
   const [deBatalla, setDeBatalla] = useState(false)
   const esMago = esMagoDado ?? esHechicero(personaje)
-  // LA EXPERIENCIA MÁGICA (solo los magos): apuntarla de un evento, o pasar
-  // experiencia normal a mágica.
-  const [modoMagico, setModoMagico] = useState<'evento' | 'pasar'>('evento')
-  const [cantidadMagica, setCantidadMagica] = useState('')
-  const [motivoMagico, setMotivoMagico] = useState('')
+  // LA EXPERIENCIA MÁGICA (solo los magos) se gana en batalla y, además, se
+  // le puede PASAR experiencia normal: cuánta, con un deslizador.
+  const [aPasar, setAPasar] = useState(0)
 
   async function reiniciar() {
     setError(null)
@@ -1033,21 +1063,16 @@ export function ExperienciaModal({
   const cantidadValida = cantidad.trim() !== '' && Number.isFinite(cantidadNum) && cantidadNum !== 0
   const sePasa = cantidadValida && total + cantidadNum > EXPERIENCIA_MAXIMA
 
-  const cantidadMagicaNum = Math.round(Number(cantidadMagica))
-  const cantidadMagicaValida =
-    cantidadMagica.trim() !== '' &&
-    Number.isFinite(cantidadMagicaNum) &&
-    (modoMagico === 'pasar' ? cantidadMagicaNum > 0 && cantidadMagicaNum <= total : cantidadMagicaNum !== 0)
+  // Lo que se pasa nunca es más de lo que tiene (si se gasta mientras tanto, se recorta).
+  const pasar = Math.max(0, Math.min(aPasar, total))
 
-  async function apuntarMagica() {
-    if (!cantidadMagicaValida) return
+  async function pasarAMagica() {
+    if (pasar <= 0) return
     setGuardando(true)
     setError(null)
     try {
-      if (modoMagico === 'pasar') await SpecialCharacterRepository.transferirAMagica(personaje.id, cantidadMagicaNum)
-      else await SpecialCharacterRepository.añadirExperiencia(personaje.id, cantidadMagicaNum, motivoMagico, 'magica')
-      setCantidadMagica('')
-      setMotivoMagico('')
+      await SpecialCharacterRepository.transferirAMagica(personaje.id, pasar)
+      setAPasar(0)
       reload()
       onApuntado()
     } catch (err) {
@@ -1100,34 +1125,39 @@ export function ExperienciaModal({
         </>
       }
     >
-      <div className="space-y-4">
-        <BarraDeExperiencia valor={total} size="md" />
+      <div className="space-y-5">
+        {/* EL MARCADOR: lo que tiene, en grande. Un mago tiene dos bolsas, una
+            al lado de la otra: la normal paga habilidades; la mágica, su magia. */}
+        <div className={clsx('grid gap-2.5', esMago && 'grid-cols-2')}>
+          <Marcador titulo="Experiencia" valor={total} />
+          {esMago && <Marcador titulo="Experiencia mágica" valor={totalMagico} magica />}
+        </div>
 
-        {/* DE EVENTO O DE BATALLA. Evento es lo de siempre —cuánto y por qué,
-            escrito a mano— y es lo que sale de entrada. Batalla abre la hoja
-            con la tabla del reglamento, aparte: es otro formulario entero. */}
+        {/* APUNTAR: de un evento (cuánto y por qué, a mano) o de una batalla
+            (la hoja con la tabla del reglamento, aparte). */}
         {!soloLectura && (
-          <Segmentado
-            etiqueta="Qué experiencia se apunta"
-            valor={deBatalla ? 'batalla' : 'evento'}
-            onChange={(valor) => setDeBatalla(valor === 'batalla')}
-            opciones={[
-              { valor: 'evento', etiqueta: 'De evento' },
-              { valor: 'batalla', etiqueta: 'De batalla', icono: <SwordIcon className="h-3.5 w-3.5" /> },
-            ]}
-          />
-        )}
-
-        {!soloLectura && (
-          <div className="rounded-sm border border-rule-dark/30 bg-parchment/60 p-3">
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between gap-3">
+              <h3 className="text-micro font-semibold tracking-[0.16em] text-ink-soft uppercase">Apuntar</h3>
+              <Segmentado
+                etiqueta="Qué experiencia se apunta"
+                valor="evento"
+                onChange={(valor) => setDeBatalla(valor === 'batalla')}
+                opciones={[
+                  { valor: 'evento', etiqueta: 'De evento' },
+                  { valor: 'batalla', etiqueta: 'De batalla', icono: <SwordIcon className="h-3.5 w-3.5" /> },
+                ]}
+              />
+            </div>
             <div className="flex items-end gap-2">
-              <div className="w-28 shrink-0">
+              <div className="w-20 shrink-0">
                 <TextField
-                  label="Experiencia"
+                  label="Puntos"
                   type="number"
                   placeholder="0"
                   value={cantidad}
                   onChange={(e) => setCantidad(e.target.value)}
+                  className="h-8 text-center text-sm font-semibold tabular-nums"
                 />
               </div>
               <div className="min-w-0 flex-1">
@@ -1136,83 +1166,93 @@ export function ExperienciaModal({
                   placeholder="Aguantó la carga de los Caballeros"
                   value={motivo}
                   onChange={(e) => setMotivo(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') void apuntar()
+                  }}
+                  className="h-8 text-sm"
                 />
               </div>
-              <Button variant="primary" onClick={apuntar} disabled={!cantidadValida || guardando}>
+              <Button
+                variant="primary"
+                size="sm"
+                className="h-8 px-3.5"
+                onClick={apuntar}
+                disabled={!cantidadValida || guardando}
+              >
                 {guardando ? 'Apuntando…' : 'Apuntar'}
               </Button>
             </div>
             {sePasa && (
-              <p className="mt-2 text-mini text-amber-700">
+              <p className="text-mini text-amber-700">
                 Con esto pasaría de {EXPERIENCIA_MAXIMA}. Se apunta igual —lo que pasó, pasó—, pero conviene saberlo.
               </p>
             )}
-          </div>
+          </section>
+        )}
+
+        {/* PASAR DE LA NORMAL A LA MÁGICA (solo magos): un deslizador de 0 a
+            lo que tiene, y lo que queda en cada bolsa a la vista mientras se
+            mueve. Al revés no se puede: la mágica solo vale para la magia. */}
+        {esMago && !soloLectura && total > 0 && (
+          <section className="space-y-2">
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 className="text-micro font-semibold tracking-[0.16em] text-bronze uppercase">Pasar a mágica</h3>
+              <span className="text-mini tabular-nums text-ink-soft">
+                Normal <b className="font-semibold text-ink">{total - pasar}</b>
+                <span className="mx-1.5 text-ink-soft/40">·</span>
+                Mágica <b className="font-semibold text-bronze">{totalMagico + pasar}</b>
+              </span>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="w-4 shrink-0 text-right text-micro tabular-nums text-ink-soft/60">0</span>
+              <input
+                type="range"
+                min={0}
+                max={total}
+                step={1}
+                value={pasar}
+                onChange={(e) => setAPasar(Number(e.target.value))}
+                aria-label="Cuánta experiencia normal se pasa a mágica"
+                className="wh-deslizador min-w-0 flex-1"
+                style={
+                  { '--pct': total > 0 ? (pasar / total) * 100 : 0, '--tono': 'var(--color-bronze)' } as CSSProperties
+                }
+              />
+              <span className="w-6 shrink-0 text-micro tabular-nums text-ink-soft/60">{total}</span>
+              <Button
+                variant="secondary"
+                size="sm"
+                className="h-8 min-w-24 border-bronze/60 px-3 text-bronze hover:bg-bronze/10"
+                onClick={pasarAMagica}
+                disabled={pasar <= 0 || guardando}
+              >
+                Pasar {pasar > 0 ? pasar : ''}
+              </Button>
+            </div>
+          </section>
         )}
 
         {error && <p className="text-sm text-danger">{error}</p>}
 
+        {/* LOS LIBROS DE APUNTES: el de la normal y, en un mago, el de la mágica. */}
         {loading ? (
           <Spinner />
         ) : (
-          <LibroDeApuntes apuntes={normales} personaje={personaje} vacio="Todavía no ha ganado experiencia." />
-        )}
-
-        {/* LA EXPERIENCIA MÁGICA, solo los magos y debajo de la normal: paga su
-            magia (sendas, saberes, pergaminos…), no sus habilidades. Sale de las
-            acciones mágicas de una batalla, de un evento o de pasarle normal. */}
-        {esMago && (
-          <section className="space-y-3 border-t border-rule-dark/30 pt-4">
-            <EncabezadoDeGrupo etiqueta="Experiencia mágica" cuantas={magicos.length} />
-            <BarraDeExperiencia valor={totalMagico} size="md" />
-            {!soloLectura && (
-              <div className="space-y-2.5 rounded-sm border border-bronze/30 bg-bronze/[0.05] p-3">
-                <Segmentado
-                  etiqueta="Cómo se apunta la experiencia mágica"
-                  valor={modoMagico}
-                  onChange={(valor) => {
-                    setModoMagico(valor)
-                    setCantidadMagica('')
-                  }}
-                  opciones={[
-                    { valor: 'evento', etiqueta: 'De evento' },
-                    { valor: 'pasar', etiqueta: 'Pasar de la normal' },
-                  ]}
-                />
-                <div className="flex items-end gap-2">
-                  <div className="w-28 shrink-0">
-                    <TextField
-                      label={modoMagico === 'pasar' ? `De ${total} normal` : 'Experiencia'}
-                      type="number"
-                      placeholder="0"
-                      min={modoMagico === 'pasar' ? 1 : undefined}
-                      max={modoMagico === 'pasar' ? total : undefined}
-                      value={cantidadMagica}
-                      onChange={(e) => setCantidadMagica(e.target.value)}
-                    />
-                  </div>
-                  {modoMagico === 'evento' ? (
-                    <div className="min-w-0 flex-1">
-                      <TextField
-                        label="Evento"
-                        placeholder="Estudió el grimorio del Vidente"
-                        value={motivoMagico}
-                        onChange={(e) => setMotivoMagico(e.target.value)}
-                      />
-                    </div>
-                  ) : (
-                    <span className="min-w-0 flex-1" />
-                  )}
-                  <Button variant="primary" onClick={apuntarMagica} disabled={!cantidadMagicaValida || guardando}>
-                    {modoMagico === 'pasar' ? 'Pasar a mágica' : 'Apuntar'}
-                  </Button>
-                </div>
-              </div>
+          <div className={clsx('grid gap-5', esMago && 'sm:grid-cols-2 sm:gap-4')}>
+            <section>
+              <EncabezadoDeGrupo
+                etiqueta={esMago ? 'Libro · normal' : 'Libro de experiencia'}
+                cuantas={normales.length}
+              />
+              <LibroDeApuntes apuntes={normales} personaje={personaje} vacio="Todavía no ha ganado experiencia." />
+            </section>
+            {esMago && (
+              <section>
+                <EncabezadoDeGrupo etiqueta="Libro · mágica" cuantas={magicos.length} />
+                <LibroDeApuntes apuntes={magicos} personaje={personaje} vacio="Todavía no tiene experiencia mágica." />
+              </section>
             )}
-            {!loading && (
-              <LibroDeApuntes apuntes={magicos} personaje={personaje} vacio="Todavía no tiene experiencia mágica." />
-            )}
-          </section>
+          </div>
         )}
       </div>
       {deBatalla && (

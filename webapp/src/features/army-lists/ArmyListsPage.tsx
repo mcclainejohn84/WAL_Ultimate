@@ -105,7 +105,7 @@ function FiltroDeEstadoSelector({
                 viendoAntiguos ? 'font-semibold text-maroon' : 'text-ink-soft/70 hover:bg-bronze/10 hover:text-ink',
               )}
             >
-              Antiguos
+              Anteriores
               <span className={clsx('ml-1 tabular-nums', viendoAntiguos ? 'text-maroon/70' : 'text-ink-soft/45')}>
                 {antiguos}
               </span>
@@ -350,15 +350,18 @@ export function ArmyListsPage() {
   }
 
   const todas = lists ?? []
-  const recuentos: Record<FiltroDeEstado, number> = {
-    todos: todas.length,
-    completados: todas.filter((l) => l.ready).length,
-    pendientes: todas.filter((l) => !l.ready).length,
-  }
   const haceUnMes = new Date()
   haceUnMes.setMonth(haceUnMes.getMonth() - 1)
   const esAntiguo = (l: ArmyListSummary) => new Date(l.updatedAt).getTime() < haceUnMes.getTime()
   const antiguos = todas.filter(esAntiguo).length
+  // Los recuentos son de lo que SE VE: con los anteriores escondidos no
+  // cuentan, o "Sin completar 2" enseñaría uno solo.
+  const alcance = viendoAntiguos ? todas : todas.filter((l) => !esAntiguo(l))
+  const recuentos: Record<FiltroDeEstado, number> = {
+    todos: alcance.length,
+    completados: alcance.filter((l) => l.ready).length,
+    pendientes: alcance.filter((l) => !l.ready).length,
+  }
   const porEstado = filtro === 'todos' ? todas : todas.filter((l) => (filtro === 'completados' ? l.ready : !l.ready))
   const visibles = viendoAntiguos ? porEstado : porEstado.filter((l) => !esAntiguo(l))
 

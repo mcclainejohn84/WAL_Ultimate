@@ -42,6 +42,7 @@ import { Spinner } from '@/shared/ui/Spinner'
 import { Tooltip } from '@/shared/ui/Tooltip'
 import { Button } from '@/shared/ui/Button'
 import { TextField } from '@/shared/ui/TextField'
+import { SelectorDeCantidad } from '@/shared/ui/SelectorDeCantidad'
 import { EnteroInput } from '@/shared/ui/EnteroInput'
 import { Select } from '@/shared/ui/Select'
 import { EmptyState } from '@/shared/ui/EmptyState'
@@ -1516,91 +1517,72 @@ export function ArmyListBuilderPage() {
 
   const optionsForm = selectedUnit && !loadingUnit && (
     <div className="mt-4 space-y-4">
-      {/* El 0-1 ya no se explica aquí con una frase: se marca con el distintivo
-          que acompaña al nombre de la unidad (ver más arriba), igual que en
-          Editor > Unidades y personajes. Esta línea es solo el TAMAÑO, que es
-          otra cosa: cuántas miniaturas forman la unidad. */}
-      {!isPersonaje && !esCompuestaSel && (selectedUnit.minSize != null || selectedUnit.maxSize != null) && (
-        <p className="text-xs text-ink-soft">
-          {tamanoFijo(selectedUnit.minSize, selectedUnit.maxSize) != null
-            ? `Tamaño: ${selectedUnit.minSize} miniaturas.`
-            : `Tamaño: ${selectedUnit.minSize ?? 0} a ${selectedUnit.maxSize ?? 'sin límite'} miniaturas.`}
-        </p>
-      )}
-
-      {/* UNA CANTIDAD POR TROPA. Cada una lleva debajo lo que cuesta cada
-          miniatura suya y entre qué números se puede mover; al final, cuántas
-          miniaturas son en total, que es lo que acaba sobre la mesa. Una
-          tropa que no cuenta para el tamaño se paga pero no entra en esa
-          suma. */}
-      {!isPersonaje && esCompuestaSel && (
-        <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-          {tropasDeLaUnidad(selectedUnit).map((tropa) => {
-            // Mínimo y máximo iguales: no hay nada que elegir.
-            const fijo = tamanoFijo(tropa.minSize, tropa.maxSize)
-            return (
-              <label key={tropa.profileId} className="block w-16">
-                {/* EL RÓTULO, EN UNA SOLA LÍNEA. La tropa principal se llama
-                  como la unidad cuando su ficha no tiene nombre propio, y
-                  "Manada de Bestias (Gors)" partido en tres renglones
-                  descuadraba la fila entera. Cortado cabe, y el nombre
-                  completo está en el `title`. */}
-                <span className="mb-1 block truncate text-xs font-medium text-ink-soft" title={tropa.nombre}>
-                  {tropa.nombre}
-                </span>
-                <EnteroInput
-                  min={0}
-                  max={tropa.maxSize ?? undefined}
-                  aria-label={tropa.nombre}
-                  disabled={fijo != null}
-                  value={fijo ?? draft.troopQuantities[tropa.profileId] ?? 0}
-                  onChange={(e) => {
-                    const bruto = e.target.value
-                    const leido = bruto === '' ? 0 : Number(bruto)
-                    let siguiente = Number.isNaN(leido) ? 0 : Math.max(0, leido)
-                    if (tropa.maxSize != null && siguiente > tropa.maxSize) siguiente = tropa.maxSize
-                    setDraft((d) => ({
-                      ...d,
-                      troopQuantities: { ...d.troopQuantities, [tropa.profileId]: siguiente },
-                    }))
-                  }}
-                  className="w-full rounded-sm border border-rule-dark/50 bg-parchment/70 px-1.5 py-1 text-center text-xs text-ink outline-none transition-colors focus:border-bronze focus:ring-2 focus:ring-bronze/25 disabled:cursor-not-allowed disabled:border-rule-dark/25 disabled:bg-parchment-dark/30 disabled:text-ink-soft"
-                />
-                {/* Solo el precio. El mínimo y el máximo SIGUEN VALIENDO —no
-                  dejan guardar si no se cumplen—, pero escritos bajo cada
-                  campo eran tres rangos repetidos en una fila de tres
-                  cuadros. */}
-                <p className="mt-0.5 text-micro tabular-nums text-ink-soft/70">
-                  {tropa.cost} pts/m
-                  {!tropa.countsTowardSize && <> · no suma</>}
-                </p>
-              </label>
-            )
-          })}
-        </div>
-      )}
-
-      {!isPersonaje && !esCompuestaSel && (
-        <div className="w-16">
-          <TextField
-            label="Cantidad"
-            type="number"
-            min={0}
-            max={effectiveMaxSize}
-            disabled={tamanoFijo(selectedUnit.minSize, selectedUnit.maxSize) != null}
-            value={tamanoFijo(selectedUnit.minSize, selectedUnit.maxSize) ?? draft.quantity}
-            onChange={(e) => {
-              const raw = e.target.value
-              const parsed = raw === '' ? 0 : Number(raw)
-              let next = Number.isNaN(parsed) ? 0 : Math.max(0, parsed)
-              // Si se escribe un número mayor que el tamaño máximo de la
-              // unidad, se ajusta solo al máximo en vez de dejar guardar (y
-              // luego fallar en validación) o dejar un número imposible en el
-              // campo.
-              if (effectiveMaxSize != null && next > effectiveMaxSize) next = effectiveMaxSize
-              setDraft((d) => ({ ...d, quantity: next }))
-            }}
-          />
+      {/* CUÁNTAS, SIN TECLEAR (ver SelectorDeCantidad): fijo si el mínimo y
+          el máximo coinciden, botones si hay pocas opciones y deslizador si
+          hay muchas o no hay máximo. En una unidad COMPUESTA, una fila por
+          tropa con lo que cuesta cada miniatura suya; al pie, cuántas
+          miniaturas son en total, que es lo que acaba sobre la mesa (una
+          tropa que no cuenta para el tamaño se paga pero no suma). */}
+      {!isPersonaje && (
+        <div className="space-y-2.5 rounded-sm border border-rule-dark/30 bg-parchment-dark/15 px-3 py-2.5">
+          {esCompuestaSel ? (
+            <>
+              {tropasDeLaUnidad(selectedUnit).map((tropa) => {
+                const min = tropa.minSize ?? 0
+                const fijo = tamanoFijo(tropa.minSize, tropa.maxSize)
+                return (
+                  <div key={tropa.profileId} className="flex items-center gap-3">
+                    <div className="w-28 shrink-0">
+                      <p className="truncate text-xs font-medium text-ink" title={tropa.nombre}>
+                        {tropa.nombre}
+                      </p>
+                      <p className="text-micro tabular-nums text-ink-soft/70">
+                        {tropa.cost} pts/m{!tropa.countsTowardSize && ' · no suma'}
+                      </p>
+                    </div>
+                    <SelectorDeCantidad
+                      etiqueta={tropa.nombre}
+                      min={min}
+                      max={tropa.maxSize}
+                      valor={fijo ?? draft.troopQuantities[tropa.profileId] ?? min}
+                      onChange={(n) =>
+                        setDraft((d) => ({ ...d, troopQuantities: { ...d.troopQuantities, [tropa.profileId]: n } }))
+                      }
+                    />
+                  </div>
+                )
+              })}
+              <p className="border-t border-rule-dark/20 pt-1.5 text-right text-micro text-ink-soft">
+                En total{' '}
+                <b className="font-semibold text-ink tabular-nums">
+                  {totalDeMiniaturas(selectedUnit, draft.troopQuantities)}
+                </b>{' '}
+                miniaturas
+              </p>
+            </>
+          ) : (
+            <div className="flex items-center gap-3">
+              <div className="w-28 shrink-0">
+                <p className="text-xs font-medium text-ink">Cantidad</p>
+                {(selectedUnit.minSize != null || selectedUnit.maxSize != null) && (
+                  <p className="text-micro tabular-nums text-ink-soft/70">
+                    {tamanoFijo(selectedUnit.minSize, selectedUnit.maxSize) != null
+                      ? `Siempre ${selectedUnit.minSize}`
+                      : selectedUnit.maxSize != null
+                        ? `De ${selectedUnit.minSize ?? 1} a ${selectedUnit.maxSize}`
+                        : `${selectedUnit.minSize ?? 1} o más`}
+                  </p>
+                )}
+              </div>
+              <SelectorDeCantidad
+                etiqueta="Cantidad"
+                min={selectedUnit.minSize ?? 1}
+                max={effectiveMaxSize ?? null}
+                valor={tamanoFijo(selectedUnit.minSize, selectedUnit.maxSize) ?? draft.quantity}
+                onChange={(n) => setDraft((d) => ({ ...d, quantity: n }))}
+              />
+            </div>
+          )}
         </div>
       )}
 

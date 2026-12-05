@@ -13,6 +13,13 @@ es posterior a `0.9`, aunque como número decimal sería menor.
 
 ---
 
+## 0.240 — 05/12/2026 16:36
+
+- Ventana de experiencia rehecha: arriba, el marcador de cada bolsa (la normal y, en un mago, la mágica) con su cifra y su barra; debajo, "Apuntar" (de evento o de batalla) con campos y botón a la misma altura; y los libros de apuntes de cada bolsa.
+  - Pasar experiencia normal a mágica es ahora un deslizador de 0 a lo que tiene, que enseña cómo quedan las dos bolsas mientras se mueve. Ya no se apunta experiencia mágica de un evento: sale de las batallas o de pasarla.
+- Constructor de ejércitos: la cantidad de una unidad (y la de cada tropa de una compuesta) ya no se teclea. Mínimo y máximo iguales: fija y apagada. Hasta 5 valores posibles (1-4, 0-3…): un botón por número. Más, o sin máximo: − / + con el número (que se puede seguir escribiendo) y un deslizador; sin máximo llega a 40 (si se escribe más, se estira). Las compuestas dicen al pie cuántas miniaturas son en total.
+- Ejércitos: el filtro "Antiguos" se llama "Anteriores", y los recuentos (Todos, Sin completar, Completados) cuentan solo lo que se ve.
+
 ## 0.239 — 05/12/2026 11:55
 
 - Nuevo personaje de renombre: "Copiar de" Personaje (como hasta ahora: se copia todo) o Unidad. De una unidad de Básicas, Especiales o Singulares —con filtro por categoría— se copian solo su perfil, sus opciones de equipo y sus reglas especiales, y nace como personaje de una sola miniatura en la categoría Personajes.

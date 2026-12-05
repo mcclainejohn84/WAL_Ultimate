@@ -535,3 +535,84 @@ h1, h2, h3, h4, .font-display {
     animation: none;
   }
 }
+
+/* ===========================================================================
+   EL DESLIZADOR DE LA CASA (ver SelectorDeCantidad y la experiencia mágica).
+   Un filete de pergamino con la parte recorrida en el color del control
+   (`--tono`, granate por defecto) y una "cuenta" redonda con su anillo, en vez
+   del deslizador gris de cada navegador, que no casa con nada de esto.
+   `--pct` es lo recorrido, de 0 a 100: lo pone quien lo usa.
+   =========================================================================== */
+.wh-deslizador {
+  --pct: 0;
+  --tono: var(--color-maroon);
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 1.25rem;
+  background: transparent;
+  cursor: pointer;
+}
+.wh-deslizador:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.wh-deslizador::-webkit-slider-runnable-track {
+  height: 0.375rem;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--color-rule-dark) 35%, transparent);
+  background: linear-gradient(
+    to right,
+    var(--tono) 0,
+    var(--tono) calc(var(--pct) * 1%),
+    var(--color-parchment-dark) calc(var(--pct) * 1%)
+  );
+}
+.wh-deslizador::-moz-range-track {
+  height: 0.375rem;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--color-rule-dark) 35%, transparent);
+  background: var(--color-parchment-dark);
+}
+.wh-deslizador::-moz-range-progress {
+  height: 0.375rem;
+  border-radius: 9999px;
+  background: var(--tono);
+}
+.wh-deslizador::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  margin-top: calc(-0.4375rem);
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 9999px;
+  background: var(--color-parchment);
+  border: 2px solid var(--tono);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.25),
+    inset 0 0 0 2px var(--color-parchment),
+    inset 0 0 0 5px var(--tono);
+  transition: transform 120ms ease-out;
+}
+.wh-deslizador::-moz-range-thumb {
+  width: 1rem;
+  height: 1rem;
+  border-radius: 9999px;
+  background: var(--color-parchment);
+  border: 2px solid var(--tono);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.25),
+    inset 0 0 0 2px var(--color-parchment),
+    inset 0 0 0 5px var(--tono);
+}
+.wh-deslizador:active::-webkit-slider-thumb {
+  transform: scale(1.12);
+}
+.wh-deslizador:focus-visible {
+  outline: none;
+}
+.wh-deslizador:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--color-bronze) 40%, transparent),
+    inset 0 0 0 2px var(--color-parchment),
+    inset 0 0 0 5px var(--tono);
+}
