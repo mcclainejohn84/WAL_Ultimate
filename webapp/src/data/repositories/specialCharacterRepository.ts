@@ -38,7 +38,7 @@
 // la experiencia parecería borrarse en cuanto se recargara la página.
 // ============================================================================
 import { exec, execBatch, execCatalog, query } from '@/data/sqlite/client'
-import { queryLocalOne } from '@/data/sqlite/localCatalog'
+import { queryLocal, queryLocalOne } from '@/data/sqlite/localCatalog'
 import { UnitRepository } from '@/data/repositories/unitRepository'
 import { ChangeLogRepository } from '@/data/repositories/changeLogRepository'
 import { MagicRepository } from '@/data/repositories/magicRepository'
@@ -133,6 +133,20 @@ async function experienciaDe(unitIds: number[]): Promise<Map<number, { normal: n
   return total
 }
 
+/** Las categorías de las que se puede sacar un personaje de renombre a partir de una unidad. */
+export const CATEGORIAS_DE_UNIDAD = ['BASICA', 'ESPECIAL', 'SINGULAR']
+
+/** Apunta a quien lo creó como autor del personaje (ver crearDesdePersonaje). */
+async function apuntarAutor(id: number): Promise<void> {
+  const yo = getCurrentUser()?.id ?? null
+  if (yo == null) return
+  try {
+    await execCatalog('UPDATE units SET user_id = ? WHERE id = ?', [yo, id])
+  } catch {
+    // La columna puede no existir todavía. Sin autor, pero creado.
+  }
+}
+
 export const SpecialCharacterRepository = {
   /**
    * Los personajes de renombre de una facción. Incluye los desactivados: aquí
@@ -171,6 +185,52 @@ export const SpecialCharacterRepository = {
   },
 
   /**
+   * Las UNIDADES de una facción de las que se puede sacar un personaje de
+   * renombre: las de tropa de Básicas, Especiales y Singulares, con el código
+   * de su categoría para poder filtrarlas.
+   */
+  async listUnidadesBase(factionId: number): Promise<(UnitSummary & { categoryCode: string })[]> {
+    const codigos = new Map(
+      (
+        await queryLocal<{ id: number; code: string }>('SELECT id, code FROM unit_categories', [], (r) => ({
+          id: r.id as number,
+          code: r.code as string,
+        }))
+      ).map((c) => [c.id, c.code]),
+    )
+    return (await UnitRepository.listByFaction(factionId))
+      .filter((u) => u.unitType === 'tropa' && !u.isSpecialCharacter)
+      .map((u) => ({ ...u, categoryCode: (u.categoryId != null ? codigos.get(u.categoryId) : undefined) ?? '' }))
+      .filter((u) => CATEGORIAS_DE_UNIDAD.includes(u.categoryCode))
+  },
+
+  /**
+   * Crea un personaje de renombre SACADO DE UNA UNIDAD: un Alimaña con nombre
+   * propio. Se lleva solo el perfil, las opciones de equipo y las reglas
+   * especiales de esa unidad (ver `soloPerfilEquipoYReglas` en
+   * UnitRepository.duplicate), y nace como un personaje de verdad: tipo
+   * personaje, en la categoría Personajes —que es como cuenta en el ejército—
+   * y de una sola miniatura.
+   */
+  async crearDesdeUnidad(baseUnitId: number, nombre: string): Promise<number> {
+    const personajes = await queryLocalOne(
+      "SELECT id FROM unit_categories WHERE code = 'PERSONAJE'",
+      [],
+      (r) => r.id as number,
+    )
+    const id = await UnitRepository.duplicate(baseUnitId, {
+      name: nombre.trim(),
+      isSpecialCharacter: true,
+      unitType: 'personaje',
+      categoryId: personajes ?? undefined,
+      tamano: 1,
+      soloPerfilEquipoYReglas: true,
+    })
+    await apuntarAutor(id)
+    return id
+  },
+
+  /**
    * Crea un personaje de renombre copiando un personaje de la facción.
    *
    * Toda la copia la hace UnitRepository.duplicate, que ya sabía hacerlo para
@@ -193,14 +253,7 @@ export const SpecialCharacterRepository = {
     // las unidades normales no tienen dueño. Si falla —Worker sin desplegar, sin
     // sesión— el personaje ya está creado y sirve igual; lo único que se pierde
     // es poder ocultárselo a los demás.
-    const yo = getCurrentUser()?.id ?? null
-    if (yo != null) {
-      try {
-        await execCatalog('UPDATE units SET user_id = ? WHERE id = ?', [yo, id])
-      } catch {
-        // La columna puede no existir todavía. Sin autor, pero creado.
-      }
-    }
+    await apuntarAutor(id)
     return id
   },
 

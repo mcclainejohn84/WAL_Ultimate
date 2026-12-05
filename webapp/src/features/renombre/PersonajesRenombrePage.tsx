@@ -410,13 +410,22 @@ export function PersonajesRenombrePage() {
 }
 
 /**
- * Alta: facción → personaje del que se copia → nombre.
+ * Alta: facción → de qué se copia → nombre.
  *
- * El personaje base es OBLIGATORIO y no hay forma de crear uno en blanco. Es
+ * DE UN PERSONAJE (lo de siempre) se copia todo: perfil, reglas, equipo,
+ * opciones, monturas, grupo de mando y sendas. DE UNA UNIDAD de Básicas,
+ * Especiales o Singulares (un Alimaña con nombre propio) se copian solo su
+ * perfil, sus opciones de equipo y sus reglas especiales, y nace como
+ * personaje de una miniatura (ver SpecialCharacterRepository.crearDesdeUnidad).
+ *
+ * La base es OBLIGATORIA y no hay forma de crear uno en blanco. Es
  * deliberado: un personaje de renombre sin perfil, sin equipo y sin coste no
- * sirve para nada y habría que rellenárselo todo a mano; partiendo de un
- * genérico se empieza con algo jugable y solo se retoca lo que cambie.
+ * sirve para nada y habría que rellenárselo todo a mano; partiendo de algo
+ * que existe se empieza con algo jugable y solo se retoca lo que cambie.
  */
+type Origen = 'personaje' | 'unidad'
+type FiltroDeCategoria = 'todas' | 'BASICA' | 'ESPECIAL' | 'SINGULAR'
+
 function CrearPersonajeModal({
   onClose,
   onCreado,
@@ -428,13 +437,27 @@ function CrearPersonajeModal({
 }) {
   const { data: facciones } = useAsync(() => FactionRepository.listAll())
   const [factionId, setFactionId] = useState<number | null>(null)
+  const [origen, setOrigen] = useState<Origen>('personaje')
+  const [categoria, setCategoria] = useState<FiltroDeCategoria>('todas')
   const { data: bases, loading: cargandoBases } = useAsync(
     () => (factionId ? SpecialCharacterRepository.listPersonajesBase(factionId) : Promise.resolve([] as UnitSummary[])),
+    [factionId],
+  )
+  const { data: unidades, loading: cargandoUnidades } = useAsync(
+    () => (factionId ? SpecialCharacterRepository.listUnidadesBase(factionId) : Promise.resolve([])),
     [factionId],
   )
   const [baseId, setBaseId] = useState<number | null>(null)
   const [nombre, setNombre] = useState('')
   const [guardando, setGuardando] = useState(false)
+
+  const deUnidad = origen === 'unidad'
+  const cargando = deUnidad ? cargandoUnidades : cargandoBases
+  const cuantasDe = (c: FiltroDeCategoria) =>
+    (unidades ?? []).filter((u) => c === 'todas' || u.categoryCode === c).length
+  const candidatas: UnitSummary[] = deUnidad
+    ? (unidades ?? []).filter((u) => categoria === 'todas' || u.categoryCode === categoria)
+    : (bases ?? [])
 
   const puedeGuardar = baseId != null && nombre.trim().length > 0 && !guardando
 
@@ -443,7 +466,8 @@ function CrearPersonajeModal({
     setGuardando(true)
     onError(null)
     try {
-      await SpecialCharacterRepository.crearDesdePersonaje(baseId, nombre)
+      if (deUnidad) await SpecialCharacterRepository.crearDesdeUnidad(baseId, nombre)
+      else await SpecialCharacterRepository.crearDesdePersonaje(baseId, nombre)
       onCreado()
     } catch (err) {
       onError(err instanceof Error ? err.message : String(err))
@@ -485,14 +509,45 @@ function CrearPersonajeModal({
           ))}
         </Select>
 
+        <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+          <FiltroSegmentado
+            label="Copiar de"
+            valor={origen}
+            onChange={(valor) => {
+              setOrigen(valor)
+              setBaseId(null)
+            }}
+            opciones={[
+              { valor: 'personaje', etiqueta: 'Personaje' },
+              { valor: 'unidad', etiqueta: 'Unidad' },
+            ]}
+          />
+          {deUnidad && (
+            <FiltroSegmentado
+              label="Categoría"
+              valor={categoria}
+              onChange={(valor) => {
+                setCategoria(valor)
+                setBaseId(null)
+              }}
+              opciones={[
+                { valor: 'todas', etiqueta: 'Todas', cuantos: cuantasDe('todas') },
+                { valor: 'BASICA', etiqueta: 'Básicas', cuantos: cuantasDe('BASICA') },
+                { valor: 'ESPECIAL', etiqueta: 'Especiales', cuantos: cuantasDe('ESPECIAL') },
+                { valor: 'SINGULAR', etiqueta: 'Singulares', cuantos: cuantasDe('SINGULAR') },
+              ]}
+            />
+          )}
+        </div>
+
         <Select
-          label="Copiar de"
+          label={deUnidad ? 'Unidad' : 'Personaje'}
           value={baseId ?? ''}
-          disabled={!factionId || cargandoBases}
+          disabled={!factionId || cargando}
           onChange={(e) => setBaseId(e.target.value ? Number(e.target.value) : null)}
         >
-          <option value="">{cargandoBases ? 'Cargando…' : 'Elige un personaje…'}</option>
-          {(bases ?? []).map((u) => (
+          <option value="">{cargando ? 'Cargando…' : deUnidad ? 'Elige una unidad…' : 'Elige un personaje…'}</option>
+          {candidatas.map((u) => (
             <option key={u.id} value={u.id}>
               {u.name} · {u.baseCost} pts
             </option>
@@ -506,15 +561,18 @@ function CrearPersonajeModal({
           onChange={(e) => setNombre(e.target.value)}
         />
 
-        {factionId != null && (bases ?? []).length === 0 && !cargandoBases && (
+        {factionId != null && candidatas.length === 0 && !cargando && (
           <p className="text-xs text-ink-soft">
-            Esa facción todavía no tiene personajes de los que copiar. Créalo primero en Editor &gt; Unidades.
+            {deUnidad
+              ? 'No hay unidades de esa categoría de las que copiar.'
+              : 'Esa facción todavía no tiene personajes de los que copiar. Créalo primero en Editor > Unidades.'}
           </p>
         )}
 
         <p className="text-mini leading-relaxed text-ink-soft/80">
-          Se copia todo: perfil, reglas, equipo, opciones, monturas con su coste, grupo de mando y, si es hechicero, sus
-          sendas. La copia es independiente — retocarle los atributos no toca al personaje del que salió.
+          {deUnidad
+            ? 'Se copian el perfil, las opciones de equipo y las reglas especiales de la unidad, y nace como personaje de una sola miniatura. La copia es independiente — retocarla no toca la unidad de la que salió.'
+            : 'Se copia todo: perfil, reglas, equipo, opciones, monturas con su coste, grupo de mando y, si es hechicero, sus sendas. La copia es independiente — retocarle los atributos no toca al personaje del que salió.'}
         </p>
       </div>
     </Modal>

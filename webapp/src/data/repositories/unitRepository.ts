@@ -23,6 +23,7 @@ import type {
   UnitCategory,
   UnitDetail,
   UnitProfileRole,
+  UnitType,
   UnitTypeTag,
   Upgrade,
 } from '@/domain/types'
@@ -219,6 +220,17 @@ export interface UnitDuplicateOverrides {
   categoryId?: number | null
   /** Marca la copia como PERSONAJE ESPECIAL; por defecto, la misma del original. */
   isSpecialCharacter?: boolean
+  /** Tipo de la copia ('personaje' / 'tropa'); por defecto, el del original. */
+  unitType?: UnitType
+  /** Tamaño fijo de la copia (mínimo, máximo e inicial). Por defecto, los del original. */
+  tamano?: number
+  /**
+   * SOLO EL PERFIL, EL EQUIPO Y LAS REGLAS: ni tropas secundarias, ni monturas
+   * ni carros, ni opciones de unidad, ni grupo de mando, ni sendas. Es lo que
+   * hace falta para sacar un personaje de una unidad (un Alimaña con nombre
+   * propio): lo de la unidad entera no pinta nada en una sola miniatura.
+   */
+  soloPerfilEquipoYReglas?: boolean
 }
 
 /** Nombre de tabla/columnas de cada tipo de relación N:M simple de una unidad, para el toggler genérico. */
@@ -704,12 +716,12 @@ export const UnitRepository = {
         factionId,
         categoryId,
         source.typeTagId,
-        source.unitType,
+        overrides.unitType ?? source.unitType,
         name,
         source.baseCost,
-        source.minSize,
-        source.maxSize,
-        source.defaultSize,
+        overrides.tamano ?? source.minSize,
+        overrides.tamano ?? source.maxSize,
+        overrides.tamano ?? source.defaultSize,
         source.isUnique ? 1 : 0,
         source.equipmentText,
         source.armorSave,
@@ -746,7 +758,8 @@ export const UnitRepository = {
     // Las TROPAS SECUNDARIAS son tan propias de la unidad como el perfil base,
     // así que se duplican de verdad. Una unidad normal no tiene ninguna y no
     // ejecuta nada de esto.
-    for (const tropa of source.profiles.tropas) {
+    const todo = !overrides.soloPerfilEquipoYReglas
+    for (const tropa of todo ? source.profiles.tropas : []) {
       try {
         const nuevoId = await execCatalog(
           `INSERT INTO attribute_profiles (name, profile_kind, m, ha, hp, f, r, h, i, a, l)
@@ -775,13 +788,13 @@ export const UnitRepository = {
     }
 
     const statements: BatchStatement[] = []
-    for (const p of source.profiles.montura) {
+    for (const p of todo ? source.profiles.montura : []) {
       statements.push({
         sql: "INSERT OR IGNORE INTO unit_profiles (unit_id, profile_id, role, sort_order, cost) VALUES (?, ?, 'montura', 0, ?)",
         params: [newUnitId, p.id, p.cost],
       })
     }
-    for (const p of source.profiles.carro) {
+    for (const p of todo ? source.profiles.carro : []) {
       statements.push({
         sql: "INSERT OR IGNORE INTO unit_profiles (unit_id, profile_id, role, sort_order, cost) VALUES (?, ?, 'carro', 0, ?)",
         params: [newUnitId, p.id, p.cost],
@@ -799,7 +812,7 @@ export const UnitRepository = {
         params: [newUnitId, e.id, e.isDefault ? 1 : 0],
       })
     }
-    for (const u of source.upgradeOptions) {
+    for (const u of todo ? source.upgradeOptions : []) {
       statements.push({
         sql: 'INSERT OR IGNORE INTO unit_upgrade_options (unit_id, upgrade_id, is_default) VALUES (?, ?, ?)',
         params: [newUnitId, u.id, u.isDefault ? 1 : 0],
@@ -825,7 +838,7 @@ export const UnitRepository = {
     }
 
     // Grupo de mando: la ficha del Campeón también se duplica.
-    for (const c of source.commandOptions) {
+    for (const c of todo ? source.commandOptions : []) {
       let profileId: number | null = null
       if (c.profile) {
         const p = c.profile
@@ -845,7 +858,7 @@ export const UnitRepository = {
     // UnitDetail: se leen aparte. Antes no se copiaban, y el hechicero copiado
     // salía marcado como hechicero pero sin una sola senda que echarse a la
     // boca.
-    const sendas = await sendasDe(unitId)
+    const sendas = todo ? await sendasDe(unitId) : []
     if (sendas.length > 0) {
       await execCatalogBatch(
         sendas.map((senda, indice) => ({

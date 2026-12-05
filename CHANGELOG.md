@@ -13,6 +13,10 @@ es posterior a `0.9`, aunque como número decimal sería menor.
 
 ---
 
+## 0.239 — 05/12/2026 11:55
+
+- Nuevo personaje de renombre: "Copiar de" Personaje (como hasta ahora: se copia todo) o Unidad. De una unidad de Básicas, Especiales o Singulares —con filtro por categoría— se copian solo su perfil, sus opciones de equipo y sus reglas especiales, y nace como personaje de una sola miniatura en la categoría Personajes.
+
 ## 0.238 — 05/12/2026 11:52
 
 - Experiencia mágica de los magos, aparte de la normal: la normal paga las habilidades (y la Forja); la mágica paga solo lo de la sección de magia (sendas, saberes, pergaminos y habilidades mágicas). La ventana de magia cobra y devuelve de la mágica.
