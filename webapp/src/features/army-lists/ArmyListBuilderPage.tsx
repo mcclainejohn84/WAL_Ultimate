@@ -931,8 +931,8 @@ export function ArmyListBuilderPage() {
       u.active &&
       (!u.isSpecialCharacter || (mostrarRenombre && esVisiblePara(u, user?.id))),
   )
-  // Las pestañas, en el orden del ejército: Renombre, Personajes, Básicas,
-  // Especiales, Singulares y el resto como vengan (ver unitInsertRank). No
+  // Las pestañas, en el orden del ejército: Básicas, Especiales, Singulares,
+  // Personajes, Renombre y el resto como vengan (ver unitInsertRank). No
   // basta con el orden del catálogo: los de renombre son Personajes para él.
   const codigoDeCategoria = new Map((categories ?? []).map((c) => [c.id, c.code]))
   const puestoDeSeccion = new Map<string, number>()
@@ -1187,7 +1187,7 @@ export function ArmyListBuilderPage() {
       })
     } else {
       // Coloca la entrada nueva junto a las de su mismo puesto (Renombre,
-      // Personajes, Básicas, Especiales, Singulares, resto).
+      // Básicas, Especiales, Singulares, Personajes, Renombre, resto).
       const insertIndex = computeCategoryInsertIndex(currentEntries, selectedUnit)
       const next = currentEntries.slice()
       next.splice(insertIndex, 0, entryObj)
@@ -1272,7 +1272,9 @@ export function ArmyListBuilderPage() {
       // ANTES DE PISAR NADA: ¿la ha guardado otro desde que la cargaste? Si
       // es así, se pregunta (ver CambiosDeOtroDialog). Si la ha cerrado, no se
       // guarda: una lista completada no se cambia.
-      const estado = forzar ? null : await ArmyListRepository.getEstado(list.id).catch(() => null)
+      // Solo si la edita alguien más: en una lista de uno solo no hay nadie
+      // que la haya podido cambiar, y preguntar era una petición más por guardado.
+      const estado = forzar || !colaborativa ? null : await ArmyListRepository.getEstado(list.id).catch(() => null)
       const decision = alGuardar(estado, vistoGuardado, cerrada, user?.id ?? null)
       if (decision !== 'guardar') {
         setConflicto({ tipo: decision, editor: estado?.editorName ?? null })
@@ -1536,9 +1538,7 @@ export function ArmyListBuilderPage() {
                       <p className="truncate text-xs font-medium text-ink" title={tropa.nombre}>
                         {tropa.nombre}
                       </p>
-                      <p className="text-micro tabular-nums text-ink-soft/70">
-                        {tropa.cost} pts/m{!tropa.countsTowardSize && ' · no suma'}
-                      </p>
+                      <p className="text-micro tabular-nums text-ink-soft/70">{tropa.cost} pts/m</p>
                     </div>
                     <SelectorDeCantidad
                       etiqueta={tropa.nombre}

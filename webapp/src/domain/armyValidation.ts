@@ -285,12 +285,14 @@ export function validateEntryInput(
 }
 
 /**
- * EL ORDEN DE UN EJÉRCITO: Renombre, Personajes, Básicas, Especiales,
- * Singulares, y el resto (Asedio, Bestia, o sin categoría) al final.
+ * EL ORDEN DE UN EJÉRCITO: Básicas, Especiales, Singulares, Personajes y
+ * Renombre, y el resto (Asedio, Bestia, o sin categoría) al final. Primero el
+ * cuerpo del ejército y después quién lo manda: así se pidió (diciembre de
+ * 2026; antes iban los personajes delante).
  *
  * Renombre no es una categoría: un personaje de renombre CUENTA como Personaje
  * (ver Unit.isSpecialCharacter). Por eso el rango se pide por unidad y no por
- * categoría, y va por delante de todos.
+ * categoría, y va justo detrás de los Personajes.
  *
  * Se usa al AÑADIR una unidad (en qué posición cae: el usuario puede
  * reordenar a mano después, ver ArmyListRepository.reorderEntries), en las
@@ -299,13 +301,13 @@ export function validateEntryInput(
  * entera en cada render.
  */
 const CATEGORY_INSERT_ORDER: Record<string, number> = {
-  PERSONAJE: 1,
-  BASICA: 2,
-  ESPECIAL: 3,
-  SINGULAR: 4,
+  BASICA: 0,
+  ESPECIAL: 1,
+  SINGULAR: 2,
+  PERSONAJE: 3,
 }
-/** Los personajes de renombre, antes que nadie. */
-export const RANGO_DE_RENOMBRE = 0
+/** Los personajes de renombre, detrás de los Personajes. */
+export const RANGO_DE_RENOMBRE = 4
 const DEFAULT_CATEGORY_INSERT_RANK = 5
 
 export function categoryInsertRank(categoryCode: string | null | undefined): number {

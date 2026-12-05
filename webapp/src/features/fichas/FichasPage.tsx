@@ -750,7 +750,15 @@ export function FichasPage() {
   // Grupos de "Tus fichas": las categorías de unidades + un grupo con las
   // opciones de unidad marcadas "incluir en fichas" + otro con monturas.
   const groups: Array<{ title: string; entries: Array<{ key: string; name: string; completed: boolean }> }> = [
-    // Delante de todo, como en el ejército (Renombre, Personajes, Básicas…).
+    ...Array.from(grouped.entries()).map(([category, categoryUnits]) => ({
+      title: category,
+      entries: categoryUnits.map((u) => ({
+        key: `u:${u.id}`,
+        name: u.name,
+        completed: isCompleted(`u:${u.id}`),
+      })),
+    })),
+    // Detrás de las categorías, como en el ejército (…Personajes, Renombre).
     ...(incluirRenombre && deRenombre.length > 0
       ? [
           {
@@ -763,14 +771,6 @@ export function FichasPage() {
           },
         ]
       : []),
-    ...Array.from(grouped.entries()).map(([category, categoryUnits]) => ({
-      title: category,
-      entries: categoryUnits.map((u) => ({
-        key: `u:${u.id}`,
-        name: u.name,
-        completed: isCompleted(`u:${u.id}`),
-      })),
-    })),
     ...((sheetUpgrades ?? []).length > 0
       ? [
           {

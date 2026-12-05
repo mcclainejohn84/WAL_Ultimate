@@ -13,6 +13,15 @@ es posterior a `0.9`, aunque como número decimal sería menor.
 
 ---
 
+## 0.243 — 05/12/2026 17:39
+
+- Rendimiento de los ejércitos:
+  - Abrir un ejército pedía a la red cuatro consultas POR CADA UNIDAD (equipo, opciones, sendas y tropas): uno de 31 unidades eran 124 peticiones. Ahora son cuatro para la lista entera, tenga las unidades que tenga.
+  - Guardar un ejército hace dos peticiones menos: quién lo guardó va en el mismo lote que el resto, y solo se pregunta si lo ha cambiado otro cuando la lista la edita más de uno.
+  - "Nuevo ejército" ya no descarga las 116 figuras de emblema (700 kB) al abrirse; solo si se diseña uno.
+- Orden del ejército: Básicas, Especiales, Singulares, Personajes y Renombre (antes iban los personajes delante). En las pestañas del constructor, al añadir unidades, en "Ordenar por Categoría" y en el orden de batalla. En Hojas de Unidad, la sección de renombre va también detrás de las categorías.
+- En las tropas de una unidad compuesta ya no pone "no suma".
+
 ## 0.242 — 05/12/2026 17:29
 
 - Editor de unidades: mínimo, máximo e inicial (y el mínimo y máximo de cada tropa de una compuesta) nunca negativos —0 o más; un negativo escrito se queda en 0—. El inicial tiene que estar entre el mínimo y el máximo, y el mínimo no puede pasar del máximo. El campo que falla se marca en rojo, debajo se dice por qué, y no se guarda hasta corregirlo.

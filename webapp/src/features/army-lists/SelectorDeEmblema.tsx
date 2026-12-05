@@ -66,8 +66,9 @@ export function SelectorDeEmblema({
   onChange: (valor: EmblemaElegido) => void
   onError: (mensaje: string | null) => void
 }) {
-  const figuras = useFigurasDeEmblema()
   const [disenando, setDisenando] = useState(false)
+  // Las figuras solo hacen falta para pintar un diseño sin subir todavía.
+  const figuras = useFigurasDeEmblema(valor.diseno != null)
   const [subiendo, setSubiendo] = useState(false)
   const archivoRef = useRef<HTMLInputElement>(null)
 

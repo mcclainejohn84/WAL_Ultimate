@@ -12,11 +12,16 @@
 import { useEffect, useState } from 'react'
 import { cargarFiguras, figurasEnMemoria, type CatalogoDeFiguras } from '@/domain/emblemaFiguras'
 
-export function useFigurasDeEmblema(): CatalogoDeFiguras | null {
+/**
+ * `necesarias` en false no pide nada (y devuelve las que haya en memoria): el
+ * selector de emblema no las necesita mientras no se esté enseñando un diseño,
+ * y descargar 700 kB al abrir "Nuevo ejército" solo por si acaso se notaba.
+ */
+export function useFigurasDeEmblema(necesarias = true): CatalogoDeFiguras | null {
   const [figuras, setFiguras] = useState<CatalogoDeFiguras | null>(figurasEnMemoria)
 
   useEffect(() => {
-    if (figuras) return
+    if (figuras || !necesarias) return
     let vivo = true
     void cargarFiguras().then((f) => {
       if (vivo) setFiguras(f)
@@ -24,7 +29,7 @@ export function useFigurasDeEmblema(): CatalogoDeFiguras | null {
     return () => {
       vivo = false
     }
-  }, [figuras])
+  }, [figuras, necesarias])
 
   return figuras
 }

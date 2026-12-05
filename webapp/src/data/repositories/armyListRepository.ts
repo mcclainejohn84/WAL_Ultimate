@@ -145,38 +145,67 @@ export interface ArmyListCreateInput {
   userId: number
 }
 
-async function resolveEntry(row: Record<string, unknown>): Promise<ArmyListEntry | null> {
-  // Las tres consultas son independientes entre sí (ninguna depende del
-  // resultado de otra: unit_id y row.id ya se conocen desde el principio),
-  // así que se lanzan en paralelo en vez de una detrás de otra.
-  const [unit, equipmentIds, upgradeIds, magicPaths, troopRows] = await Promise.all([
-    UnitRepository.getDetailById(row.unit_id as number),
-    query<number>(
-      'SELECT equipment_id FROM army_list_entry_equipment WHERE entry_id = ?',
-      [row.id as number],
-      (r) => r.equipment_id as number,
-    ),
-    query<number>(
-      'SELECT upgrade_id FROM army_list_entry_upgrades WHERE entry_id = ?',
-      [row.id as number],
-      (r) => r.upgrade_id as number,
-    ),
-    // Las sendas viven en su propia tabla porque cada una lleva su NIVEL:
-    // un hechicero puede tener Fuego a 2 y Bestias a 1 en la misma entrada.
-    query<EntryMagicPath>(
-      'SELECT path_id, level FROM army_list_entry_magic_paths WHERE entry_id = ?',
-      [row.id as number],
-      (r) => ({ pathId: r.path_id as number, level: (r.level as number) ?? 1 }),
-    ).catch(() => [] as EntryMagicPath[]),
-    // El desglose de una unidad compuesta. `.catch` como las sendas: si la
-    // tabla todavía no existe —Worker sin desplegar— la entrada se lee como
-    // la de una unidad normal en vez de no leerse.
-    query<{ profileId: number; quantity: number }>(
-      'SELECT profile_id, quantity FROM army_list_entry_profiles WHERE entry_id = ?',
-      [row.id as number],
-      (r) => ({ profileId: r.profile_id as number, quantity: (r.quantity as number) ?? 0 }),
-    ).catch(() => [] as Array<{ profileId: number; quantity: number }>),
+/**
+ * Lo que cuelga de cada entrada de UNA lista (equipo, opciones, sendas y el
+ * desglose por tropa), de una vez: cuatro consultas para la lista entera en
+ * vez de cuatro POR ENTRADA. Con quince unidades eran sesenta peticiones a la
+ * red cada vez que se abría un ejército, y era lo que más tardaba.
+ */
+interface RelacionesDeEntradas {
+  equipo: Map<number, number[]>
+  opciones: Map<number, number[]>
+  sendas: Map<number, EntryMagicPath[]>
+  tropas: Map<number, Array<{ profileId: number; quantity: number }>>
+}
+
+function agrupar<T>(filas: Array<{ entryId: number; valor: T }>): Map<number, T[]> {
+  const m = new Map<number, T[]>()
+  for (const f of filas) {
+    const ya = m.get(f.entryId)
+    if (ya) ya.push(f.valor)
+    else m.set(f.entryId, [f.valor])
+  }
+  return m
+}
+
+async function relacionesDeLaLista(armyListId: number): Promise<RelacionesDeEntradas> {
+  const deLaLista = 'entry_id IN (SELECT id FROM army_list_entries WHERE army_list_id = ?)'
+  const [equipo, opciones, sendas, tropas] = await Promise.all([
+    query(`SELECT entry_id, equipment_id FROM army_list_entry_equipment WHERE ${deLaLista}`, [armyListId], (r) => ({
+      entryId: r.entry_id as number,
+      valor: r.equipment_id as number,
+    })),
+    query(`SELECT entry_id, upgrade_id FROM army_list_entry_upgrades WHERE ${deLaLista}`, [armyListId], (r) => ({
+      entryId: r.entry_id as number,
+      valor: r.upgrade_id as number,
+    })),
+    // Las sendas llevan su NIVEL: Fuego a 2 y Bestias a 1 en la misma entrada.
+    query(`SELECT entry_id, path_id, level FROM army_list_entry_magic_paths WHERE ${deLaLista}`, [armyListId], (r) => ({
+      entryId: r.entry_id as number,
+      valor: { pathId: r.path_id as number, level: (r.level as number) ?? 1 },
+    })).catch(() => []),
+    // El desglose de una unidad compuesta. `.catch` como las sendas: sin la
+    // tabla, la entrada se lee como la de una unidad normal en vez de no leerse.
+    query(
+      `SELECT entry_id, profile_id, quantity FROM army_list_entry_profiles WHERE ${deLaLista}`,
+      [armyListId],
+      (r) => ({
+        entryId: r.entry_id as number,
+        valor: { profileId: r.profile_id as number, quantity: (r.quantity as number) ?? 0 },
+      }),
+    ).catch(() => []),
   ])
+  return { equipo: agrupar(equipo), opciones: agrupar(opciones), sendas: agrupar(sendas), tropas: agrupar(tropas) }
+}
+
+async function resolveEntry(row: Record<string, unknown>, rel: RelacionesDeEntradas): Promise<ArmyListEntry | null> {
+  const entryId = row.id as number
+  // La unidad sale de la copia local del catálogo: no cruza la red.
+  const unit = await UnitRepository.getDetailById(row.unit_id as number)
+  const equipmentIds = rel.equipo.get(entryId) ?? []
+  const upgradeIds = rel.opciones.get(entryId) ?? []
+  const magicPaths = rel.sendas.get(entryId) ?? []
+  const troopRows = rel.tropas.get(entryId) ?? []
   if (!unit) return null // unidad borrada después de añadirla a la lista: se omite en vez de romper la carga
 
   return {
@@ -844,17 +873,19 @@ export const ArmyListRepository = {
     // La query de filas de entradas solo necesita `id` (ya conocido), no el
     // resultado de `list`, así que se lanza en paralelo con ella en vez de
     // esperar a que `list` resuelva primero.
-    const [list, entryRows] = await Promise.all([
+    // TODO lo que va por red sale a la vez y de una sola tanda: la lista, sus
+    // entradas y lo que cuelga de ellas (ver relacionesDeLaLista). Seis
+    // peticiones, tenga el ejército tres unidades o treinta.
+    const [list, entryRows, relaciones] = await Promise.all([
       queryOne('SELECT * FROM army_lists WHERE id = ?', [id], mapArmyList),
       query('SELECT * FROM army_list_entries WHERE army_list_id = ? ORDER BY sort_order, id', [id], (row) => row),
+      relacionesDeLaLista(id),
     ])
     if (!list) return null
 
-    // La facción sí depende de `list.factionId`, pero resolver las entradas
-    // no depende de la facción: se lanzan también en paralelo entre sí.
     const [faction, resolved] = await Promise.all([
       FactionRepository.getById(list.factionId),
-      Promise.all(entryRows.map(resolveEntry)),
+      Promise.all(entryRows.map((row) => resolveEntry(row, relaciones))),
     ])
     if (!faction) return null
 
@@ -868,8 +899,8 @@ export const ArmyListRepository = {
    * entrada creada.
    *
    * La posición por defecto de la entrada nueva no es simplemente "al final":
-   * se agrupa junto a las de su mismo puesto (Renombre, Personajes, Básicas,
-   * Especiales, Singulares, y el resto al final — ver
+   * se agrupa junto a las de su mismo puesto (Básicas, Especiales, Singulares,
+   * Personajes, Renombre, y el resto al final — ver
    * domain/armyValidation.ts#computeCategoryInsertIndex), respetando el orden
    * en el que ya estuvieran las demás entradas (incluida cualquier
    * reordenación manual previa del usuario, ver `reorderEntries`). Para eso
@@ -1077,9 +1108,10 @@ export const ArmyListRepository = {
     })
 
     const ahora = new Date().toISOString()
+    // Cuándo y QUIÉN, en el mismo lote: una petición menos que apuntarlo aparte.
     statements.push({
-      sql: 'UPDATE army_lists SET updated_at = ? WHERE id = ?',
-      params: [ahora, armyListId],
+      sql: 'UPDATE army_lists SET updated_at = ?, updated_by = ? WHERE id = ?',
+      params: [ahora, getCurrentUser()?.id ?? null, armyListId],
     })
 
     // Trozos de <=45 sentencias para no superar el límite del Worker (50).
@@ -1087,7 +1119,6 @@ export const ArmyListRepository = {
     for (let i = 0; i < statements.length; i += CHUNK) {
       await execBatch(statements.slice(i, i + CHUNK))
     }
-    await apuntarEditor(armyListId)
     // La marca que queda escrita: el constructor la guarda como "lo último que
     // vi" para saber, al guardar otra vez, si alguien ha tocado la lista entre medias.
     return ahora

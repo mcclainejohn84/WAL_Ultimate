@@ -38,8 +38,8 @@ interface GrupoDeCategoria {
 }
 
 /**
- * Agrupa por categoría respetando el orden del organigrama (Personajes,
- * Básicas, Especiales, Singulares, y lo demás al final) y, dentro de cada
+ * Agrupa por categoría respetando el orden del ejército (Básicas,
+ * Especiales, Singulares, Personajes, y lo demás al final; ver unitInsertRank) y, dentro de cada
  * grupo, el orden que tenga la lista.
  */
 function agruparPorCategoria(entradas: ArmyListEntry[]): GrupoDeCategoria[] {

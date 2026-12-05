@@ -27,8 +27,8 @@ export const SORT_LABELS: Record<SortCriterion, string> = {
  * no un orden alfabético que no dice nada.
  *
  * Categoría y etiqueta usan su `sortOrder` del catálogo, no el alfabético
- * (categoría, además, con los de renombre delante, ver unitInsertRank):
- * "Renombre, Personajes, Básicas, Especiales, Singulares" es el orden con el que se
+ * (categoría, además, con los de renombre detrás de los Personajes, ver
+ * unitInsertRank): "Básicas, Especiales, Singulares, Personajes, Renombre" es el orden con el que se
  * piensa una lista, y ordenarlas por la letra las dejaría en un orden que no
  * significa nada para nadie.
  *
@@ -56,8 +56,8 @@ export function sortEntries(entries: ArmyListEntry[], criterion: SortCriterion, 
           (a.unit.typeTag?.name ?? '').localeCompare(b.unit.typeTag?.name ?? '', 'es')
         )
       case 'categoria':
-        // Primero el orden del ejército (Renombre, Personajes, Básicas,
-        // Especiales, Singulares); lo demás, por el orden del catálogo.
+        // Primero el orden del ejército (Básicas, Especiales, Singulares,
+        // Personajes, Renombre); lo demás, por el orden del catálogo.
         return (
           unitInsertRank(a.unit) - unitInsertRank(b.unit) ||
           (a.unit.category?.sortOrder ?? 9999) - (b.unit.category?.sortOrder ?? 9999) ||
