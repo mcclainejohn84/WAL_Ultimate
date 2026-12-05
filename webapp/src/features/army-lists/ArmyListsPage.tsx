@@ -20,6 +20,7 @@ import { Tooltip } from '@/shared/ui/Tooltip'
 import { FactionEmblem } from '@/shared/ui/FactionEmblem'
 import { urlDelEmblemaDeLista } from '@/domain/armyEmblem'
 import { ArmyListFormModal } from '@/features/army-lists/ArmyListFormModal'
+import { guardarEmblema } from '@/features/army-lists/emblemaElegido'
 import { CompositionRulesModal } from '@/features/army-lists/CompositionRulesModal'
 import { ShareArmyListModal } from '@/features/army-lists/ShareArmyListModal'
 
@@ -671,9 +672,14 @@ export function ArmyListsPage() {
               : undefined
           }
           onClose={() => setCreating(false)}
-          onCreate={async (input) => {
+          onCreate={async (input, emblema) => {
             if (!user) return
             const id = await ArmyListRepository.create({ ...input, userId: user.id })
+            // El emblema, si se eligió uno que no es el de su facción. Si falla,
+            // el ejército ya está creado: se le puede poner luego al editarlo.
+            if (emblema.diseno != null || emblema.emblemKey != null || emblema.emblemFactionId != null) {
+              await guardarEmblema(id, emblema).catch(() => undefined)
+            }
             setCreating(false)
             navigate(`/ejercitos/${id}`)
           }}

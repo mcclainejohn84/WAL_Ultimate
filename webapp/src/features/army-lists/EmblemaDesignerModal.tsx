@@ -76,15 +76,81 @@ function Muestra({
       aria-pressed={activa}
       onClick={onClick}
       className={clsx(
-        'relative overflow-hidden rounded-sm transition-shadow',
+        'relative overflow-hidden rounded-sm transition-[box-shadow,transform] duration-150',
+        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-bronze/60 focus-visible:ring-offset-1 focus-visible:ring-offset-parchment',
         activa
-          ? 'shadow-[0_0_0_2px_var(--color-maroon)]'
-          : 'shadow-[0_0_0_1px_rgba(138,113,63,.45)] hover:shadow-[0_0_0_2px_var(--color-bronze)]',
+          ? 'shadow-[0_0_0_2px_var(--color-parchment),0_0_0_4px_var(--color-maroon)]'
+          : 'shadow-[0_0_0_1px_rgba(138,113,63,.4)] hover:-translate-y-px hover:shadow-[0_0_0_1px_var(--color-bronze),0_2px_6px_rgba(20,14,6,.2)]',
         className,
       )}
     >
       {children}
     </button>
+  )
+}
+
+/** El emblema en su recuadro, como sale en el resto del programa: sombra fuera y dentro. */
+function Vista({ url, className }: { url: string; className?: string }) {
+  return (
+    <span className={clsx('relative block shrink-0 overflow-hidden rounded-sm shadow-md shadow-black/30', className)}>
+      <img src={url} alt="" className="h-full w-full" draggable={false} />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 rounded-sm"
+        style={{ boxShadow: 'inset 0 0 10px rgba(20,14,6,0.3)' }}
+      />
+    </span>
+  )
+}
+
+/** Una paleta de colores, más uno libre (el de la facción no tiene por qué estar en la lista). */
+function Colores({
+  paleta,
+  valor,
+  onChange,
+  arcoiris,
+}: {
+  paleta: { nombre: string; color: string }[]
+  valor: string
+  onChange: (color: string) => void
+  arcoiris: string
+}) {
+  const libre = !paleta.some((c) => c.color.toLowerCase() === valor.toLowerCase())
+  return (
+    <div className="grid grid-cols-8 gap-1.5">
+      {paleta.map((c) => (
+        <Muestra
+          key={c.color}
+          activa={valor.toLowerCase() === c.color.toLowerCase()}
+          onClick={() => onChange(c.color)}
+          title={c.nombre}
+          className="aspect-square w-full"
+        >
+          <span className="block h-full w-full" style={{ backgroundColor: c.color }} />
+        </Muestra>
+      ))}
+      <label
+        title="Otro color"
+        className={clsx(
+          'relative aspect-square w-full cursor-pointer overflow-hidden rounded-sm',
+          libre
+            ? 'shadow-[0_0_0_2px_var(--color-parchment),0_0_0_4px_var(--color-maroon)]'
+            : 'shadow-[0_0_0_1px_rgba(138,113,63,.4)]',
+        )}
+      >
+        <span
+          className="block h-full w-full"
+          style={{ backgroundImage: libre ? undefined : arcoiris, backgroundColor: valor }}
+        />
+        <input
+          type="color"
+          value={valor}
+          onChange={(e) => onChange(e.target.value)}
+          aria-label="Otro color"
+          className="absolute inset-0 cursor-pointer opacity-0"
+        />
+      </label>
+    </div>
   )
 }
 
@@ -132,9 +198,9 @@ export function EmblemaDesignerModal({
 
   return (
     <Modal
-      title="Emblema del ejército"
+      title="Diseñar el emblema"
       onClose={onCancel}
-      widthClassName="max-w-5xl"
+      widthClassName="max-w-6xl"
       footer={
         <>
           <Button variant="ghost" onClick={onCancel} disabled={guardando}>
@@ -146,46 +212,43 @@ export function EmblemaDesignerModal({
         </>
       }
     >
-      <div className="flex flex-col gap-5 sm:flex-row">
-        {/* ---------- El emblema, en grande ---------- */}
-        <div className="shrink-0 sm:w-44">
-          <span className="relative block aspect-square w-40 overflow-hidden rounded-sm sm:w-44">
-            <img src={urlDeEmblema(d, figuras)} alt="" className="h-full w-full object-contain" />
-          </span>
-          {/* A 40 px es como sale en el listado de Ejércitos: si ahí no se
-              reconoce, no sirve por bonito que quede en grande. */}
-          <div className="mt-2 flex items-center gap-2">
-            <img src={urlDeEmblema(d, figuras)} alt="" className="h-10 w-10" />
-            <span className="text-micro leading-tight text-ink-soft/70">
-              Así se verá
-              <br />
-              en el listado
-            </span>
+      <div className="grid gap-6 md:grid-cols-[15.5rem_minmax(0,1fr)]">
+        {/* ---------- LA VISTA: el emblema en grande, en su peana, y cómo
+            queda a los tamaños a los que de verdad se ve (cabecera, listado,
+            línea de texto). Si a 24 px no se reconoce, no sirve. ---------- */}
+        <aside className="space-y-4 md:sticky md:top-0 md:self-start">
+          <div className="rounded-sm border border-rule-dark/30 bg-gradient-to-b from-parchment-dark/30 to-parchment-dark/55 px-4 pt-5 pb-4 shadow-[inset_0_1px_0_rgba(255,255,255,.4)]">
+            <Vista url={urlDeEmblema(d, figuras)} className="mx-auto h-48 w-48" />
+            <div className="mt-4 flex items-end justify-center gap-3 border-t border-rule-dark/20 pt-3">
+              <Vista url={urlDeEmblema(d, figuras)} className="h-14 w-14" />
+              <Vista url={urlDeEmblema(d, figuras)} className="h-10 w-10" />
+              <Vista url={urlDeEmblema(d, figuras)} className="h-6 w-6" />
+            </div>
           </div>
 
-          {/* El CONTORNO va aquí, pegado a la vista grande: es lo que decide la
-              silueta del emblema entero, así que se elige mirándola. */}
-          <div className="mt-4">
+          {/* El CONTORNO va pegado a la vista: decide la silueta del emblema
+              entero, así que se elige mirándola. */}
+          <div>
             <Rotulo>Contorno</Rotulo>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="grid grid-cols-5 gap-2">
               {Object.entries(CONTORNOS).map(([clave, c]) => (
                 <Muestra
                   key={clave}
                   activa={d.contorno === clave}
                   onClick={() => cambiar({ contorno: clave })}
                   title={c.nombre}
-                  className="h-11 w-11 bg-parchment-dark/40"
+                  className="aspect-square w-full"
                 >
                   <img src={urlDeEmblema({ ...d, contorno: clave }, figuras)} alt="" className="h-full w-full" />
                 </Muestra>
               ))}
             </div>
           </div>
-        </div>
+        </aside>
 
-        {/* ---------- Los mandos ---------- */}
-        <div className="min-w-0 flex-1 space-y-4">
-          <div>
+        {/* ---------- LOS MANDOS ---------- */}
+        <div className="min-w-0 space-y-5">
+          <section>
             <Rotulo
               extra={
                 <input
@@ -194,7 +257,7 @@ export function EmblemaDesignerModal({
                   onChange={(e) => setBusca(e.target.value)}
                   placeholder="Buscar figura o nº…"
                   aria-label="Buscar figura"
-                  className="w-32 rounded-sm border border-rule-dark/40 bg-parchment/70 px-2 py-0.5 text-xs text-ink placeholder:text-ink-soft/50 focus:border-bronze focus:outline-none"
+                  className="h-7 w-40 rounded-sm border border-rule-dark/40 bg-parchment/80 px-2 text-xs text-ink placeholder:text-ink-soft/50 focus:border-bronze focus:ring-2 focus:ring-bronze/25 focus:outline-none"
                 />
               }
             >
@@ -202,154 +265,114 @@ export function EmblemaDesignerModal({
             </Rotulo>
 
             {/* Los grupos se apagan mientras se busca: el buscador ya manda. */}
-            <div className={clsx('mb-2 flex flex-wrap gap-1', busca.trim() && 'pointer-events-none opacity-40')}>
-              {[{ clave: 'todas', nombre: 'Todas' }, ...GRUPOS_DE_FIGURAS].map((g) => (
-                <button
-                  key={g.clave}
-                  type="button"
-                  onClick={() => setGrupo(g.clave)}
-                  className={clsx(
-                    'rounded-sm px-2 py-0.5 text-micro font-semibold tracking-wide transition-colors',
-                    grupo === g.clave && !busca.trim()
-                      ? 'bg-maroon/15 text-maroon'
-                      : 'text-ink-soft hover:bg-bronze/15 hover:text-ink',
-                  )}
-                >
-                  {g.nombre}
-                </button>
-              ))}
+            <div
+              role="radiogroup"
+              aria-label="Grupo de figuras"
+              className={clsx(
+                'mb-2.5 flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-sm border border-rule-dark/40 bg-parchment/70 p-0.5',
+                busca.trim() && 'pointer-events-none opacity-40',
+              )}
+            >
+              {[{ clave: 'todas', nombre: 'Todas' }, ...GRUPOS_DE_FIGURAS].map((g) => {
+                const activo = grupo === g.clave && !busca.trim()
+                return (
+                  <button
+                    key={g.clave}
+                    type="button"
+                    role="radio"
+                    aria-checked={activo}
+                    onClick={() => setGrupo(g.clave)}
+                    className={clsx(
+                      'shrink-0 rounded-[2px] px-2.5 py-0.5 text-xs whitespace-nowrap transition-colors',
+                      activo
+                        ? 'bg-maroon font-semibold text-parchment shadow-sm shadow-black/20'
+                        : 'text-ink-soft hover:bg-parchment-dark hover:text-ink',
+                    )}
+                  >
+                    {g.nombre}
+                  </button>
+                )
+              })}
             </div>
 
             {figuras == null ? (
-              <div className="flex h-40 items-center justify-center rounded-sm border border-rule-dark/25 bg-parchment/40">
+              <div className="flex h-48 items-center justify-center rounded-sm border border-rule-dark/25 bg-parchment/40">
                 <Spinner />
               </div>
             ) : visibles.length === 0 ? (
-              <p className="rounded-sm border border-rule-dark/25 bg-parchment/40 px-3 py-6 text-center text-xs text-ink-soft italic">
+              <p className="rounded-sm border border-rule-dark/25 bg-parchment/40 px-3 py-8 text-center text-xs text-ink-soft italic">
                 Ninguna figura se llama así.
               </p>
             ) : (
-              <div className="rounded-sm border border-rule-dark/25 bg-parchment/40 p-1.5">
-                <div className="grid grid-cols-8 gap-1 sm:grid-cols-12">
-                  {visibles.map(([clave, f]) => (
-                    <Muestra
-                      key={clave}
-                      activa={d.mueble === clave}
-                      onClick={() => cambiar({ mueble: clave })}
-                      title={`${f.i} · ${f.n}`}
-                      className="aspect-square w-full"
+              <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-10 lg:grid-cols-12">
+                {visibles.map(([clave, f]) => (
+                  <Muestra
+                    key={clave}
+                    activa={d.mueble === clave}
+                    onClick={() => cambiar({ mueble: clave })}
+                    title={`${f.i} · ${f.n}`}
+                    className="aspect-square w-full"
+                  >
+                    <img
+                      src={urlDeMuestraDeMueble(clave, d.fondo, d.figura, figuras)}
+                      alt=""
+                      loading="lazy"
+                      className="h-full w-full"
+                      draggable={false}
+                    />
+                    {/* El número, abajo a la derecha sobre una pastilla de
+                        pergamino: encima del dibujo, a secas, se perdía. */}
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute right-0 bottom-0 rounded-tl-[3px] bg-parchment/90 px-[3px] text-[8px] leading-[1.25] font-semibold text-ink/70 tabular-nums"
                     >
-                      <img
-                        src={urlDeMuestraDeMueble(clave, d.fondo, d.figura, figuras)}
-                        alt=""
-                        loading="lazy"
-                        className="h-full w-full"
-                      />
-                      {/* El número, abajo a la derecha y sobre una pastilla del
-                          color del pergamino: encima del dibujo, a secas, se
-                          perdía en las figuras oscuras y en las claras. */}
-                      <span
-                        aria-hidden
-                        className="pointer-events-none absolute right-0 bottom-0 rounded-tl-sm bg-parchment/85 px-[2px] text-[8px] leading-[1.15] font-semibold text-ink/70 tabular-nums"
-                      >
-                        {f.i}
-                      </span>
-                    </Muestra>
-                  ))}
-                </div>
+                      {f.i}
+                    </span>
+                  </Muestra>
+                ))}
               </div>
             )}
-          </div>
+          </section>
 
-          <div>
+          <section>
             <Rotulo>Campo</Rotulo>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="grid grid-cols-5 gap-2 sm:grid-cols-10">
               {Object.entries(PARTICIONES).map(([clave, nombre]) => (
                 <Muestra
                   key={clave}
                   activa={d.particion === clave}
                   onClick={() => cambiar({ particion: clave })}
                   title={nombre}
-                  className="h-11 w-11"
+                  className="aspect-square w-full"
                 >
-                  {/* Solo el campo: ni adorno ni figura. Lo que se elige aquí
-                      es cómo se parte el fondo, y con un escudo y un dragón
-                      delante las diez muestras se parecían entre sí mucho más
-                      de lo que se parecen los diez campos. */}
+                  {/* Solo el campo: ni adorno ni figura. Con un escudo y un
+                      dragón delante, las diez muestras se parecían mucho más de
+                      lo que se parecen los diez campos. */}
                   <img src={urlDeMuestraDeCampo(clave, d.fondo, d.figura)} alt="" className="h-full w-full" />
                 </Muestra>
               ))}
             </div>
-          </div>
+          </section>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <section>
               <Rotulo>Color del campo</Rotulo>
-              <div className="flex flex-wrap gap-1.5">
-                {PALETA_FONDO.map((c) => (
-                  <Muestra
-                    key={c.color}
-                    activa={d.fondo.toLowerCase() === c.color.toLowerCase()}
-                    onClick={() => cambiar({ fondo: c.color })}
-                    title={c.nombre}
-                    className="h-7 w-7"
-                  >
-                    <span className="block h-full w-full" style={{ backgroundColor: c.color }} />
-                  </Muestra>
-                ))}
-                {/* Cualquier otro color: el de la facción no tiene por qué estar
-                    en la paleta, y una lista cerrada obligaría a conformarse. */}
-                <label
-                  className="relative h-7 w-7 cursor-pointer overflow-hidden rounded-sm shadow-[0_0_0_1px_rgba(138,113,63,.45)]"
-                  title="Otro color"
-                >
-                  <span
-                    className="block h-full w-full"
-                    style={{
-                      backgroundImage: 'conic-gradient(#8c2f2f,#c9a227,#3f7a45,#2f5d8c,#5a3a63,#8c2f2f)',
-                    }}
-                  />
-                  <input
-                    type="color"
-                    value={d.fondo}
-                    onChange={(e) => cambiar({ fondo: e.target.value })}
-                    className="absolute inset-0 cursor-pointer opacity-0"
-                  />
-                </label>
-              </div>
-            </div>
-
-            <div>
+              <Colores
+                paleta={PALETA_FONDO}
+                valor={d.fondo}
+                onChange={(fondo) => cambiar({ fondo })}
+                arcoiris="conic-gradient(#8c2f2f,#c9a227,#3f7a45,#2f5d8c,#5a3a63,#8c2f2f)"
+              />
+            </section>
+            <section>
               <Rotulo>Color de la figura</Rotulo>
-              <div className="flex flex-wrap gap-1.5">
-                {PALETA_FIGURA.map((c) => (
-                  <Muestra
-                    key={c.color}
-                    activa={d.figura.toLowerCase() === c.color.toLowerCase()}
-                    onClick={() => cambiar({ figura: c.color })}
-                    title={c.nombre}
-                    className="h-7 w-7"
-                  >
-                    <span className="block h-full w-full" style={{ backgroundColor: c.color }} />
-                  </Muestra>
-                ))}
-                <label
-                  className="relative h-7 w-7 cursor-pointer overflow-hidden rounded-sm shadow-[0_0_0_1px_rgba(138,113,63,.45)]"
-                  title="Otro color"
-                >
-                  <span
-                    className="block h-full w-full"
-                    style={{ backgroundImage: 'conic-gradient(#f6efdc,#e8c565,#a83a34,#2b2013,#d8dde2,#f6efdc)' }}
-                  />
-                  <input
-                    type="color"
-                    value={d.figura}
-                    onChange={(e) => cambiar({ figura: e.target.value })}
-                    className="absolute inset-0 cursor-pointer opacity-0"
-                  />
-                </label>
-              </div>
-            </div>
+              <Colores
+                paleta={PALETA_FIGURA}
+                valor={d.figura}
+                onChange={(figura) => cambiar({ figura })}
+                arcoiris="conic-gradient(#f6efdc,#e8c565,#a83a34,#2b2013,#d8dde2,#f6efdc)"
+              />
+            </section>
           </div>
         </div>
       </div>

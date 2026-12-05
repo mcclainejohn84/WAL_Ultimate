@@ -13,6 +13,14 @@ es posterior a `0.9`, aunque como número decimal sería menor.
 
 ---
 
+## 0.241 — 05/12/2026 16:54
+
+- Emblema del ejército al CREARLO: el alta de un ejército trae ya el selector de emblema (el de su facción, diseñado, el de otra facción o una imagen propia), y el diseñado se sube al crear.
+- Selector de emblema rehecho y compartido entre crear y editar: el emblema en su recuadro a la izquierda y las cuatro maneras de tenerlo como botones, con lo que pide cada una debajo.
+- Diseñador de emblemas rehecho: la vista en grande sobre su peana con el emblema a los tamaños a los que de verdad se ve (cabecera, listado, línea de texto), el contorno debajo, y a la derecha figura (buscador y grupos), campo y colores en rejillas alineadas; el elegido se marca con un aro granate separado del dibujo.
+- Las 116 figuras se han vuelto a trazar suavizadas: el borde ya no sale tembloroso ni escalonado, y se han quitado las motas sueltas (guiones en docs/emblemas/).
+- La figura ocupa más dentro de cada contorno, lleva una sombra corta que la despega del campo y el filete del contorno es más fino.
+
 ## 0.240 — 05/12/2026 16:36
 
 - Ventana de experiencia rehecha: arriba, el marcador de cada bolsa (la normal y, en un mago, la mágica) con su cifra y su barra; debajo, "Apuntar" (de evento o de batalla) con campos y botón a la misma altura; y los libros de apuntes de cada bolsa.

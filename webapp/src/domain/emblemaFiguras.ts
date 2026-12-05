@@ -21,6 +21,10 @@
 // pixelado a tamaño grande por muy vectorial que fuera. Se desenfoca el canal
 // alfa antes de umbralizar, y el trazo sale en curvas. De propina, ocupa menos:
 // una curva limpia necesita menos nodos que una escalera.
+// Y SE VOLVIERON A SUAVIZAR (diciembre de 2026): aun así el borde salía
+// tembloroso, como un recorte de baja resolución. Cada figura se pintó a 1400
+// px, se desenfocó (sigma 8) y se volvió a trazar con curvas más amplias, y se
+// quitaron las motas sueltas. Los guiones están en docs/emblemas/.
 //
 // SI FALTAN, EL EMBLEMA SE PINTA IGUAL, sin figura: campo, partición y
 // contorno. Es medio segundo mientras llega el archivo, y es mucho mejor que un

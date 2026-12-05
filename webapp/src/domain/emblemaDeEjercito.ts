@@ -68,21 +68,21 @@ export interface Contorno {
  * le monta encima y la línea asoma por los dos lados.
  */
 export const CONTORNOS: Record<string, Contorno> = {
-  cuadrado: { nombre: 'Cuadro', path: 'M62 62H418V418H62Z', caja: [96, 96, 384, 384], relleno: true },
-  circulo: { nombre: 'Círculo', path: 'M240 62A178 178 0 1 0 240.1 62Z', caja: [122, 122, 358, 358], relleno: true },
+  cuadrado: { nombre: 'Cuadro', path: 'M62 62H418V418H62Z', caja: [90, 90, 390, 390], relleno: true },
+  circulo: { nombre: 'Círculo', path: 'M240 62A178 178 0 1 0 240.1 62Z', caja: [116, 116, 364, 364], relleno: true },
   escudo: {
     nombre: 'Escudo',
     path: 'M88 70H392V244C392 330 332 388 240 422 148 388 88 330 88 244Z',
-    caja: [126, 108, 354, 326],
+    caja: [118, 100, 362, 334],
     relleno: true,
   },
   'escudo-punta': {
     nombre: 'Escudo gótico',
     path: 'M92 74Q240 116 388 74V240Q388 348 240 428 92 348 92 240Z',
-    caja: [132, 140, 348, 336],
+    caja: [124, 128, 356, 340],
     relleno: true,
   },
-  linea: { nombre: 'Línea', path: 'M28 240H452', caja: [100, 100, 380, 380] },
+  linea: { nombre: 'Línea', path: 'M28 240H452', caja: [84, 84, 396, 396] },
 }
 
 /** Particiones del campo. Las piezas honorables de toda la vida. */
@@ -243,17 +243,20 @@ export function svgDeEmblema(d: DisenoDeEmblema, figuras: CatalogoDeFiguras | nu
       7,
     ),
   ).toString(36)
+  // La figura lleva una sombra corta debajo: la despega del campo y le da el
+  // relieve de una pieza esmaltada, sin el que parecía un recorte plano.
   const dibujo = fig
-    ? `<g fill="${figuraColor}" transform="${encajarFigura(adorno.caja, fig.w, fig.h)}"><path d="${fig.d}"/></g>`
+    ? `<g filter="url(#s${id})"><g fill="${figuraColor}" transform="${encajarFigura(adorno.caja, fig.w, fig.h)}"><path d="${fig.d}"/></g></g>`
     : ''
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 480" width="480" height="480">
 <defs>
 <linearGradient id="f${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${medio}"/><stop offset="1" stop-color="${oscuro}"/></linearGradient>
 <radialGradient id="v${id}" cx="50%" cy="40%" r="72%"><stop offset="52%" stop-color="#000" stop-opacity="0"/><stop offset="100%" stop-color="#000" stop-opacity=".42"/></radialGradient>
+<filter id="s${id}" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#140e06" flood-opacity=".45"/></filter>
 </defs>
 <rect width="480" height="480" fill="url(#f${id})"/>
 ${particionSvg(d.particion, claro, oscuro)}
-<path d="${adorno.path}" fill="${adorno.relleno ? oscuro : 'none'}" fill-opacity=".35" stroke="${figuraColor}" stroke-opacity=".85" stroke-width="9" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="${adorno.path}" fill="${adorno.relleno ? oscuro : 'none'}" fill-opacity=".35" stroke="${figuraColor}" stroke-opacity=".85" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
 ${dibujo}
 <rect width="480" height="480" fill="url(#v${id})"/>
 <rect x="14" y="14" width="452" height="452" fill="none" stroke="${figuraColor}" stroke-opacity=".28" stroke-width="4"/>

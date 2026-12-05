@@ -5,13 +5,18 @@ import { Button } from '@/shared/ui/Button'
 import { TextField } from '@/shared/ui/TextField'
 import { Select } from '@/shared/ui/Select'
 import type { Faction } from '@/domain/types'
+import { SelectorDeEmblema } from '@/features/army-lists/SelectorDeEmblema'
+import { EMBLEMA_DE_SU_FACCION, type EmblemaElegido } from '@/features/army-lists/emblemaElegido'
 
 interface ArmyListFormModalProps {
   factions: Faction[]
   defaultFactionId?: number | null
   onClose: () => void
-  /** El dueño (userId) lo añade la página a partir de la sesión, no este formulario. */
-  onCreate: (input: Omit<ArmyListCreateInput, 'userId'>) => Promise<void>
+  /**
+   * El dueño (userId) lo añade la página a partir de la sesión, no este
+   * formulario. El emblema va aparte: se guarda cuando la lista ya existe.
+   */
+  onCreate: (input: Omit<ArmyListCreateInput, 'userId'>, emblema: EmblemaElegido) => Promise<void>
 }
 
 /** Alta de una lista nueva: facción, nombre y límite de puntos (opcional — el original no tenía ninguno). */
@@ -19,6 +24,7 @@ export function ArmyListFormModal({ factions, defaultFactionId, onClose, onCreat
   const [factionId, setFactionId] = useState<number | ''>(defaultFactionId ?? factions[0]?.id ?? '')
   const [name, setName] = useState('')
   const [pointsLimit, setPointsLimit] = useState<string>('2000')
+  const [emblema, setEmblema] = useState<EmblemaElegido>(EMBLEMA_DE_SU_FACCION)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -34,11 +40,14 @@ export function ArmyListFormModal({ factions, defaultFactionId, onClose, onCreat
     setSaving(true)
     setError(null)
     try {
-      await onCreate({
-        factionId: Number(factionId),
-        name: name.trim(),
-        pointsLimit: pointsLimit.trim() ? Number(pointsLimit) : null,
-      })
+      await onCreate(
+        {
+          factionId: Number(factionId),
+          name: name.trim(),
+          pointsLimit: pointsLimit.trim() ? Number(pointsLimit) : null,
+        },
+        emblema,
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -92,6 +101,16 @@ export function ArmyListFormModal({ factions, defaultFactionId, onClose, onCreat
           value={pointsLimit}
           onChange={(e) => setPointsLimit(e.target.value)}
         />
+        <div>
+          <p className="mb-1.5 text-xs font-medium text-ink-soft">Emblema del ejército</p>
+          <SelectorDeEmblema
+            factionId={factionId === '' ? null : factionId}
+            facciones={factions}
+            valor={emblema}
+            onChange={setEmblema}
+            onError={setError}
+          />
+        </div>
         {error && <p className="text-sm text-danger">{error}</p>}
       </div>
     </Modal>
