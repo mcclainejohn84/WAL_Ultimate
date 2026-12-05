@@ -12,7 +12,7 @@ import {
 import { MountRepository, ChariotRepository } from '@/data/repositories/profileCatalogRepository'
 import { RuleRepository } from '@/data/repositories/ruleRepository'
 import { AppendixRepository } from '@/data/repositories/appendixRepository'
-import { validateUnitScalarInput } from '@/domain/validation'
+import { leerTamano, validarTamanos, validateUnitScalarInput } from '@/domain/validation'
 import { ARMOR_SAVE_VALUES, formatArmorSave } from '@/domain/unitFormat'
 import { ALIAS_MAX, inicialesDe, normalizarAlias, unidadesConLasMismasIniciales } from '@/domain/unitAlias'
 import { useAsync } from '@/shared/hooks/useAsync'
@@ -309,9 +309,24 @@ export function UnitDetailPage() {
     )
   }
 
+  // Los tamaños, revisados mientras se escriben: el campo que falla se marca
+  // en rojo y debajo se dice por qué (ver validarTamanos).
+  const erroresDeTamano = draft
+    ? validarTamanos(draft.scalar.minSize, draft.scalar.maxSize, draft.scalar.defaultSize)
+    : []
+  const errorDeTamano = (campo: string) => erroresDeTamano.some((i) => i.field === campo)
+
   async function handleSave() {
     if (!draft) return
-    const validation = validateUnitScalarInput(draft.scalar)
+    const validation = [
+      ...validateUnitScalarInput(draft.scalar),
+      ...draft.tropas.flatMap((tropa) =>
+        validarTamanos(tropa.minSize, tropa.maxSize).map((i) => ({
+          ...i,
+          message: `${tropa.name.trim() || 'Tropa'}: ${i.message}`,
+        })),
+      ),
+    ]
     if (validation.length > 0) {
       setIssues(validation.map((v) => v.message))
       return
@@ -744,13 +759,14 @@ export function UnitDetailPage() {
                       <TextField
                         label="Mínimo"
                         type="number"
+                        min={0}
                         max={99}
-                        className="text-center"
+                        className={clsx('text-center', errorDeTamano('minSize') && '!border-danger')}
                         value={draft.scalar.minSize ?? ''}
                         onChange={(e) =>
                           updateDraft((d) => ({
                             ...d,
-                            scalar: { ...d.scalar, minSize: e.target.value ? Number(e.target.value) : null },
+                            scalar: { ...d.scalar, minSize: leerTamano(e.target.value) },
                           }))
                         }
                       />
@@ -759,13 +775,14 @@ export function UnitDetailPage() {
                       <TextField
                         label="Máximo"
                         type="number"
+                        min={0}
                         max={99}
-                        className="text-center"
+                        className={clsx('text-center', errorDeTamano('maxSize') && '!border-danger')}
                         value={draft.scalar.maxSize ?? ''}
                         onChange={(e) =>
                           updateDraft((d) => ({
                             ...d,
-                            scalar: { ...d.scalar, maxSize: e.target.value ? Number(e.target.value) : null },
+                            scalar: { ...d.scalar, maxSize: leerTamano(e.target.value) },
                           }))
                         }
                       />
@@ -774,14 +791,15 @@ export function UnitDetailPage() {
                       <TextField
                         label="Inicial"
                         type="number"
+                        min={0}
                         max={99}
-                        className="text-center"
+                        className={clsx('text-center', errorDeTamano('defaultSize') && '!border-danger')}
                         title="Tamaño de partida sugerido al añadir esta unidad a una lista (no es un límite, solo precarga la cantidad)."
                         value={draft.scalar.defaultSize ?? ''}
                         onChange={(e) =>
                           updateDraft((d) => ({
                             ...d,
-                            scalar: { ...d.scalar, defaultSize: e.target.value ? Number(e.target.value) : null },
+                            scalar: { ...d.scalar, defaultSize: leerTamano(e.target.value) },
                           }))
                         }
                       />
@@ -805,6 +823,11 @@ export function UnitDetailPage() {
                       />
                       Unidad única (0-1)
                     </label>
+                    {erroresDeTamano.length > 0 && (
+                      <p role="alert" className="basis-full text-mini text-danger">
+                        {erroresDeTamano.map((i) => i.message).join(' ')}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
@@ -1070,24 +1093,30 @@ export function UnitDetailPage() {
                             <TextField
                               label="Mínimo"
                               type="number"
+                              min={0}
                               max={99}
-                              className="text-center"
+                              className={clsx(
+                                'text-center',
+                                validarTamanos(tropa.minSize, tropa.maxSize).some((i) => i.field === 'minSize') &&
+                                  '!border-danger',
+                              )}
                               value={tropa.minSize ?? ''}
-                              onChange={(e) =>
-                                setTropa(tropa.profileId, { minSize: e.target.value ? Number(e.target.value) : null })
-                              }
+                              onChange={(e) => setTropa(tropa.profileId, { minSize: leerTamano(e.target.value) })}
                             />
                           </div>
                           <div className="w-16">
                             <TextField
                               label="Máximo"
                               type="number"
+                              min={0}
                               max={99}
-                              className="text-center"
+                              className={clsx(
+                                'text-center',
+                                validarTamanos(tropa.minSize, tropa.maxSize).some((i) => i.field === 'maxSize') &&
+                                  '!border-danger',
+                              )}
                               value={tropa.maxSize ?? ''}
-                              onChange={(e) =>
-                                setTropa(tropa.profileId, { maxSize: e.target.value ? Number(e.target.value) : null })
-                              }
+                              onChange={(e) => setTropa(tropa.profileId, { maxSize: leerTamano(e.target.value) })}
                             />
                           </div>
                           <label className="flex items-center gap-1.5 pb-1.5 text-xs text-ink">

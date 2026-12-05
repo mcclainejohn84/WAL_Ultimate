@@ -13,6 +13,11 @@ es posterior a `0.9`, aunque como número decimal sería menor.
 
 ---
 
+## 0.242 — 05/12/2026 17:29
+
+- Editor de unidades: mínimo, máximo e inicial (y el mínimo y máximo de cada tropa de una compuesta) nunca negativos —0 o más; un negativo escrito se queda en 0—. El inicial tiene que estar entre el mínimo y el máximo, y el mínimo no puede pasar del máximo. El campo que falla se marca en rojo, debajo se dice por qué, y no se guarda hasta corregirlo.
+  - Antes el mínimo tenía que ser al menos 1; ahora vale 0.
+
 ## 0.241 — 05/12/2026 16:54
 
 - Emblema del ejército al CREARLO: el alta de un ejército trae ya el selector de emblema (el de su facción, diseñado, el de otra facción o una imagen propia), y el diseñado se sube al crear.
