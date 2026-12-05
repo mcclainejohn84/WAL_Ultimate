@@ -277,6 +277,23 @@ export function FichaDeRenombrePage() {
                 <dd className="mt-1.5">
                   <BarraDeExperiencia valor={personaje.experiencia} size="md" sinCifra />
                 </dd>
+                {/* La de un mago, aparte: solo paga su magia. */}
+                {esMago && (
+                  <>
+                    <dt className="mt-2.5 flex items-baseline justify-between gap-2">
+                      <span className="text-micro font-semibold tracking-[0.16em] text-bronze uppercase">
+                        Experiencia mágica
+                      </span>
+                      <span className="font-display text-base leading-none text-bronze tabular-nums">
+                        {personaje.experienciaMagica}
+                        <span className="font-body text-xs text-ink-soft/70"> / {EXPERIENCIA_MAXIMA}</span>
+                      </span>
+                    </dt>
+                    <dd className="mt-1.5">
+                      <BarraDeExperiencia valor={personaje.experienciaMagica} sinCifra />
+                    </dd>
+                  </>
+                )}
               </div>
 
               {(personaje.hidden || !personaje.active) && (
@@ -468,6 +485,7 @@ export function FichaDeRenombrePage() {
         <ExperienciaModal
           personaje={personaje}
           soloLectura={!puedeEditar}
+          esMago={esMago}
           onClose={() => setVentana(null)}
           onApuntado={reload}
         />

@@ -17,7 +17,9 @@
 //
 // Se guarda como UN apunte en su libro de experiencia, con la batalla y el
 // desglose en el texto: el libro sigue siendo una lista de lo que pasó, y
-// esta batalla es una de esas cosas.
+// esta batalla es una de esas cosas. UN MAGO tiene además la tabla de
+// acciones mágicas, cuyo total va a su experiencia MÁGICA en un segundo
+// apunte (ver TipoDeExperiencia).
 // ============================================================================
 import { useState } from 'react'
 import { clsx } from 'clsx'
@@ -27,8 +29,11 @@ import {
   type PersonajeEspecial,
 } from '@/data/repositories/specialCharacterRepository'
 import {
+  GRUPOS_DE_ACCIONES,
+  GRUPOS_DEL_MAGO,
   notaDeBatalla,
   pincharAccion,
+  separarLineas,
   totalDeBatalla,
   type GrupoDeAccion,
   type LineaApuntada,
@@ -42,12 +47,17 @@ import { useBatallaElegida } from '@/features/renombre/batalla/useBatallaElegida
 export function ExperienciaDeBatallaModal({
   personaje,
   experienciaActual,
+  experienciaMagicaActual = 0,
+  esMago = false,
   onClose,
   onApuntado,
 }: {
   personaje: PersonajeEspecial
   /** La que tiene ahora, para avisar si con esto se pasa del máximo. */
   experienciaActual: number
+  experienciaMagicaActual?: number
+  /** Un mago ve además la tabla de acciones mágicas. */
+  esMago?: boolean
   onClose: () => void
   onApuntado: () => void
 }) {
@@ -59,8 +69,11 @@ export function ExperienciaDeBatallaModal({
   const [guardando, setGuardando] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  const total = totalDeBatalla(lineas)
+  const { normales, magicas } = separarLineas(lineas)
+  const total = totalDeBatalla(normales)
+  const totalMagico = esMago ? totalDeBatalla(magicas) : 0
   const resultado = experienciaActual + total
+  const resultadoMagico = experienciaMagicaActual + totalMagico
   const sePasa = resultado > EXPERIENCIA_MAXIMA
 
   function pinchar(clave: string) {
@@ -69,11 +82,21 @@ export function ExperienciaDeBatallaModal({
   }
 
   async function apuntar() {
-    if (total <= 0) return
+    if (total <= 0 && totalMagico <= 0) return
     setGuardando(true)
     setError(null)
     try {
-      await SpecialCharacterRepository.añadirExperiencia(personaje.id, total, notaDeBatalla(batalla.nombre, lineas))
+      if (total > 0) {
+        await SpecialCharacterRepository.añadirExperiencia(personaje.id, total, notaDeBatalla(batalla.nombre, normales))
+      }
+      if (totalMagico > 0) {
+        await SpecialCharacterRepository.añadirExperiencia(
+          personaje.id,
+          totalMagico,
+          notaDeBatalla(batalla.nombre, magicas),
+          'magica',
+        )
+      }
       onApuntado()
       onClose()
     } catch (err) {
@@ -92,9 +115,13 @@ export function ExperienciaDeBatallaModal({
           <Button variant="ghost" onClick={onClose} disabled={guardando}>
             Cancelar
           </Button>
-          <Button variant="primary" onClick={apuntar} disabled={guardando || total <= 0}>
+          <Button variant="primary" onClick={apuntar} disabled={guardando || (total <= 0 && totalMagico <= 0)}>
             <SwordIcon className="h-4 w-4" />
-            {guardando ? 'Apuntando…' : `Apuntar ${total} de experiencia`}
+            {guardando
+              ? 'Apuntando…'
+              : totalMagico > 0
+                ? `Apuntar ${total} + ${totalMagico} mágica`
+                : `Apuntar ${total} de experiencia`}
           </Button>
         </>
       }
@@ -105,7 +132,13 @@ export function ExperienciaDeBatallaModal({
         </div>
 
         <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_17rem]">
-          <TablaDeAcciones lineas={lineas} onPinchar={pinchar} grupoAbierto={grupoAbierto} onAbrir={setGrupoAbierto} />
+          <TablaDeAcciones
+            grupos={esMago ? GRUPOS_DEL_MAGO : GRUPOS_DE_ACCIONES}
+            lineas={lineas}
+            onPinchar={pinchar}
+            grupoAbierto={grupoAbierto}
+            onAbrir={setGrupoAbierto}
+          />
 
           {/* ---- LO QUE SE LE APUNTA ---- */}
           <aside className="md:sticky md:top-0 md:self-start">
@@ -131,6 +164,23 @@ export function ExperienciaDeBatallaModal({
                   {experienciaActual} → <b className="font-semibold">{resultado}</b> / {EXPERIENCIA_MAXIMA}
                 </p>
               </div>
+              {esMago && (
+                <div className="border-t border-rule-dark/25 bg-bronze/[0.06] px-2.5 py-2">
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-micro font-semibold tracking-[0.16em] text-bronze uppercase">Mágica</span>
+                    <span className="font-display text-xl leading-none text-bronze tabular-nums">{totalMagico}</span>
+                  </div>
+                  <p
+                    className={clsx(
+                      'mt-1 text-right text-mini tabular-nums',
+                      resultadoMagico > EXPERIENCIA_MAXIMA ? 'text-amber-700' : 'text-ink-soft',
+                    )}
+                  >
+                    {experienciaMagicaActual} → <b className="font-semibold">{resultadoMagico}</b> /{' '}
+                    {EXPERIENCIA_MAXIMA}
+                  </p>
+                </div>
+              )}
             </div>
             {error && <p className="mt-2 text-sm text-danger">{error}</p>}
           </aside>

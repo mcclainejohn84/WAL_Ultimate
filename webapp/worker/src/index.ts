@@ -1491,6 +1491,9 @@ const MIGRATIONS: string[] = [
   // tocó por última vez, para avisar al otro en vez de pisarle.
   'ALTER TABLE army_list_shares ADD COLUMN can_edit INTEGER NOT NULL DEFAULT 0',
   'ALTER TABLE army_lists ADD COLUMN updated_by INTEGER',
+  // EXPERIENCIA MÁGICA de los magos: el mismo libro, con cada apunte marcado
+  // de una de las dos bolsas. La normal paga habilidades; la mágica, magia.
+  "ALTER TABLE unit_experience_log ADD COLUMN kind TEXT NOT NULL DEFAULT 'normal'",
 ]
 
 /**

@@ -393,6 +393,12 @@ export function PersonajeRenombreCard({
               <div className="min-w-0 flex-1 sm:mt-1.5 sm:w-full sm:flex-none">
                 <BarraDeExperiencia valor={personaje.experiencia} sinCifra />
               </div>
+              {/* La mágica de un mago, debajo y en pequeño: solo paga su magia. */}
+              {esHechicero(personaje) && (
+                <span className="shrink-0 text-micro font-semibold tracking-[0.12em] text-bronze uppercase tabular-nums sm:mt-1">
+                  Mágica {personaje.experienciaMagica}
+                </span>
+              )}
             </div>
           </div>
 
@@ -922,22 +928,65 @@ function fechaCorta(iso: string): string {
   return d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
 
+/** Una lista del libro de experiencia: fecha, puntos, motivo y quién lo apuntó si no fue su autor. */
+function LibroDeApuntes({
+  apuntes,
+  personaje,
+  vacio,
+}: {
+  apuntes: ApunteDeExperiencia[]
+  personaje: PersonajeEspecial
+  vacio: string
+}) {
+  // Quién apuntó cada cosa, cuando no fue su autor: la experiencia de una
+  // batalla entera la puede apuntar cualquiera de los que jugaron.
+  const nombres = useNombresDeUsuario()
+  if (apuntes.length === 0) return <p className="text-xs italic text-ink-soft">{vacio}</p>
+  return (
+    <ul className="divide-y divide-rule-dark/20">
+      {apuntes.map((a) => (
+        <li key={a.id} className="flex items-baseline gap-3 py-1.5">
+          <span className="w-20 shrink-0 text-mini tabular-nums text-ink-soft/70">{fechaCorta(a.createdAt)}</span>
+          <span
+            className={`w-10 shrink-0 text-right text-xs font-semibold tabular-nums ${
+              a.amount < 0 ? 'text-danger' : 'text-ink'
+            }`}
+          >
+            {a.amount > 0 ? '+' : ''}
+            {a.amount}
+          </span>
+          <span className="min-w-0 flex-1 text-xs text-ink">
+            {a.note ?? <em className="text-ink-soft">Sin evento</em>}
+            {a.userId != null && a.userId !== personaje.userId && nombres.has(a.userId) && (
+              <span className="ml-1.5 text-mini whitespace-nowrap text-ink-soft/60">· {nombres.get(a.userId)}</span>
+            )}
+          </span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 export function ExperienciaModal({
   personaje,
   soloLectura = false,
+  esMago: esMagoDado,
   onClose,
   onApuntado,
 }: {
   personaje: PersonajeEspecial
   /** En el personaje de OTRO: su libro se lee entero, pero no se le apunta nada. */
   soloLectura?: boolean
+  /**
+   * Si es mago (y tiene, por tanto, experiencia mágica). Por defecto, lo que
+   * diga su etiqueta; la ficha avanzada lo da ya resuelto, contando también
+   * las sendas que tenga.
+   */
+  esMago?: boolean
   onClose: () => void
   onApuntado: () => void
 }) {
   const { data: apuntes, loading, reload } = useAsync(() => SpecialCharacterRepository.listExperiencia(personaje.id))
-  // Quién apuntó cada cosa, cuando no fue su autor: la experiencia de una
-  // batalla entera la puede apuntar cualquiera de los que jugaron.
-  const nombres = useNombresDeUsuario()
   const [cantidad, setCantidad] = useState('')
   const [motivo, setMotivo] = useState('')
   const [guardando, setGuardando] = useState(false)
@@ -946,6 +995,12 @@ export function ExperienciaModal({
   const [reiniciando, setReiniciando] = useState(false)
   /** La hoja de experiencia de BATALLA está abierta (ver ExperienciaDeBatallaModal). */
   const [deBatalla, setDeBatalla] = useState(false)
+  const esMago = esMagoDado ?? esHechicero(personaje)
+  // LA EXPERIENCIA MÁGICA (solo los magos): apuntarla de un evento, o pasar
+  // experiencia normal a mágica.
+  const [modoMagico, setModoMagico] = useState<'evento' | 'pasar'>('evento')
+  const [cantidadMagica, setCantidadMagica] = useState('')
+  const [motivoMagico, setMotivoMagico] = useState('')
 
   async function reiniciar() {
     setError(null)
@@ -964,7 +1019,12 @@ export function ExperienciaModal({
   // de un 0. Con 0 se veía parpadear "0 / 100" en un personaje veterano y, peor,
   // si alguien escribía la cantidad antes de que resolviera la consulta, el
   // aviso de pasarse del máximo se calculaba contra 0 y no salía nunca.
-  const total = apuntes ? apuntes.reduce((s: number, a: ApunteDeExperiencia) => s + a.amount, 0) : personaje.experiencia
+  const normales = (apuntes ?? []).filter((a) => a.tipo !== 'magica')
+  const magicos = (apuntes ?? []).filter((a) => a.tipo === 'magica')
+  const total = apuntes
+    ? normales.reduce((s: number, a: ApunteDeExperiencia) => s + a.amount, 0)
+    : personaje.experiencia
+  const totalMagico = apuntes ? magicos.reduce((s, a) => s + a.amount, 0) : personaje.experienciaMagica
   // Se redondea ANTES de validar, no dentro del repositorio: con 0,4 la
   // validación pasaba, el repositorio redondeaba a 0 y quedaba un apunte de
   // cero puntos —inmutable y sin forma de borrarlo— que además el Log contaba
@@ -972,6 +1032,30 @@ export function ExperienciaModal({
   const cantidadNum = Math.round(Number(cantidad))
   const cantidadValida = cantidad.trim() !== '' && Number.isFinite(cantidadNum) && cantidadNum !== 0
   const sePasa = cantidadValida && total + cantidadNum > EXPERIENCIA_MAXIMA
+
+  const cantidadMagicaNum = Math.round(Number(cantidadMagica))
+  const cantidadMagicaValida =
+    cantidadMagica.trim() !== '' &&
+    Number.isFinite(cantidadMagicaNum) &&
+    (modoMagico === 'pasar' ? cantidadMagicaNum > 0 && cantidadMagicaNum <= total : cantidadMagicaNum !== 0)
+
+  async function apuntarMagica() {
+    if (!cantidadMagicaValida) return
+    setGuardando(true)
+    setError(null)
+    try {
+      if (modoMagico === 'pasar') await SpecialCharacterRepository.transferirAMagica(personaje.id, cantidadMagicaNum)
+      else await SpecialCharacterRepository.añadirExperiencia(personaje.id, cantidadMagicaNum, motivoMagico, 'magica')
+      setCantidadMagica('')
+      setMotivoMagico('')
+      reload()
+      onApuntado()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setGuardando(false)
+    }
+  }
 
   async function apuntar() {
     if (!cantidadValida) return
@@ -1070,38 +1154,73 @@ export function ExperienciaModal({
 
         {loading ? (
           <Spinner />
-        ) : (apuntes ?? []).length === 0 ? (
-          <p className="text-xs italic text-ink-soft">Todavía no ha ganado experiencia.</p>
         ) : (
-          <ul className="divide-y divide-rule-dark/20">
-            {(apuntes ?? []).map((a: ApunteDeExperiencia) => (
-              <li key={a.id} className="flex items-baseline gap-3 py-1.5">
-                <span className="w-20 shrink-0 text-mini tabular-nums text-ink-soft/70">{fechaCorta(a.createdAt)}</span>
-                <span
-                  className={`w-10 shrink-0 text-right text-xs font-semibold tabular-nums ${
-                    a.amount < 0 ? 'text-danger' : 'text-ink'
-                  }`}
-                >
-                  {a.amount > 0 ? '+' : ''}
-                  {a.amount}
-                </span>
-                <span className="min-w-0 flex-1 text-xs text-ink">
-                  {a.note ?? <em className="text-ink-soft">Sin evento</em>}
-                  {a.userId != null && a.userId !== personaje.userId && nombres.has(a.userId) && (
-                    <span className="ml-1.5 text-mini whitespace-nowrap text-ink-soft/60">
-                      · {nombres.get(a.userId)}
-                    </span>
+          <LibroDeApuntes apuntes={normales} personaje={personaje} vacio="Todavía no ha ganado experiencia." />
+        )}
+
+        {/* LA EXPERIENCIA MÁGICA, solo los magos y debajo de la normal: paga su
+            magia (sendas, saberes, pergaminos…), no sus habilidades. Sale de las
+            acciones mágicas de una batalla, de un evento o de pasarle normal. */}
+        {esMago && (
+          <section className="space-y-3 border-t border-rule-dark/30 pt-4">
+            <EncabezadoDeGrupo etiqueta="Experiencia mágica" cuantas={magicos.length} />
+            <BarraDeExperiencia valor={totalMagico} size="md" />
+            {!soloLectura && (
+              <div className="space-y-2.5 rounded-sm border border-bronze/30 bg-bronze/[0.05] p-3">
+                <Segmentado
+                  etiqueta="Cómo se apunta la experiencia mágica"
+                  valor={modoMagico}
+                  onChange={(valor) => {
+                    setModoMagico(valor)
+                    setCantidadMagica('')
+                  }}
+                  opciones={[
+                    { valor: 'evento', etiqueta: 'De evento' },
+                    { valor: 'pasar', etiqueta: 'Pasar de la normal' },
+                  ]}
+                />
+                <div className="flex items-end gap-2">
+                  <div className="w-28 shrink-0">
+                    <TextField
+                      label={modoMagico === 'pasar' ? `De ${total} normal` : 'Experiencia'}
+                      type="number"
+                      placeholder="0"
+                      min={modoMagico === 'pasar' ? 1 : undefined}
+                      max={modoMagico === 'pasar' ? total : undefined}
+                      value={cantidadMagica}
+                      onChange={(e) => setCantidadMagica(e.target.value)}
+                    />
+                  </div>
+                  {modoMagico === 'evento' ? (
+                    <div className="min-w-0 flex-1">
+                      <TextField
+                        label="Evento"
+                        placeholder="Estudió el grimorio del Vidente"
+                        value={motivoMagico}
+                        onChange={(e) => setMotivoMagico(e.target.value)}
+                      />
+                    </div>
+                  ) : (
+                    <span className="min-w-0 flex-1" />
                   )}
-                </span>
-              </li>
-            ))}
-          </ul>
+                  <Button variant="primary" onClick={apuntarMagica} disabled={!cantidadMagicaValida || guardando}>
+                    {modoMagico === 'pasar' ? 'Pasar a mágica' : 'Apuntar'}
+                  </Button>
+                </div>
+              </div>
+            )}
+            {!loading && (
+              <LibroDeApuntes apuntes={magicos} personaje={personaje} vacio="Todavía no tiene experiencia mágica." />
+            )}
+          </section>
         )}
       </div>
       {deBatalla && (
         <ExperienciaDeBatallaModal
           personaje={personaje}
           experienciaActual={total}
+          experienciaMagicaActual={totalMagico}
+          esMago={esMago}
           onClose={() => setDeBatalla(false)}
           onApuntado={() => {
             reload()
@@ -1113,7 +1232,7 @@ export function ExperienciaModal({
         <ConfirmDialog
           title={`¿Reiniciar a ${personaje.name}?`}
           message={
-            'Se borran su experiencia y todo su libro de apuntes, sus habilidades (también las mágicas: ' +
+            'Se borran su experiencia (también la mágica) y todo su libro de apuntes, sus habilidades (también las mágicas: ' +
             'saberes y pergaminos) y sus cicatrices, y los objetos mágicos que lleva vuelven a la Forja sin ' +
             'reembolso. Sus sendas de magia, su perfil, su retrato y su trasfondo se quedan como están. ' +
             'No se puede deshacer.'

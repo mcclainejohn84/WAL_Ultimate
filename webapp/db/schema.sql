@@ -556,7 +556,10 @@ CREATE TABLE unit_experience_log (
     amount     INTEGER NOT NULL,
     note       TEXT,
     created_at TEXT NOT NULL,
-    user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL
+    user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    -- De qué bolsa es: 'normal' (paga habilidades) o 'magica' (solo los magos;
+    -- paga sendas, saberes, pergaminos y habilidades mágicas).
+    kind       TEXT NOT NULL DEFAULT 'normal'
 );
 
 CREATE INDEX idx_unit_experience_unit ON unit_experience_log(unit_id);

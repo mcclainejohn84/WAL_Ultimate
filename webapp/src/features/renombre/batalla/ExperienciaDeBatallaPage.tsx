@@ -14,6 +14,9 @@
 //     General se lleva al menos 1 punto si hubo victoria. De entrada va todo
 //     al General, que es lo que dice el reglamento.
 //
+// LOS MAGOS tienen además, entre sus acciones propias, la tabla de acciones
+// mágicas: lo que suman va a su experiencia MÁGICA, en un apunte aparte.
+//
 // Al guardar, cada personaje recibe SU apunte en su libro de experiencia, con
 // la batalla, la campaña y el desglose: exactamente como si se hubiera
 // apuntado uno a uno (ver domain/experienciaDeBatalla#notaDeBatallaConjunta).
@@ -35,6 +38,8 @@ import { CampaignRepository } from '@/data/repositories/campaignRepository'
 import {
   GRUPOS_DEL_BANDO,
   GRUPOS_DEL_PERSONAJE,
+  GRUPOS_DEL_PERSONAJE_MAGO,
+  separarLineas,
   notaDeBatallaConjunta,
   pincharAccion,
   puedeIrALaCampana,
@@ -45,6 +50,7 @@ import {
   type LineaApuntada,
 } from '@/domain/experienciaDeBatalla'
 import { puedeIrALaBatalla } from '@/domain/personajeRenombre'
+import { esHechicero } from '@/domain/magic'
 import { useAsync } from '@/shared/hooks/useAsync'
 import { useSession } from '@/shared/session/useSession'
 import { useNombresDeUsuario } from '@/shared/hooks/useNombresDeUsuario'
@@ -83,6 +89,8 @@ export function ExperienciaDeBatallaPage() {
   const [grupoDelBando, setGrupoDelBando] = useState<GrupoDeAccion | null>('victoria')
   /** El personaje cuyas acciones propias están abiertas; uno a la vez. */
   const [abierto, setAbierto] = useState<number | null>(null)
+  /** En un mago, cuál de sus dos tablas (propias o mágicas) está abierta. */
+  const [grupoPropio, setGrupoPropio] = useState<GrupoDeAccion | null>('personaje')
   /** Cuánto de lo del bando le toca a cada uno. Sin tocar (null), todo al General. */
   const [repartoAMano, setRepartoAMano] = useState<Record<number, number> | null>(null)
   const [siguienteId, setSiguienteId] = useState(1)
@@ -128,8 +136,16 @@ export function ExperienciaDeBatallaPage() {
     [repartoAMano, participantes, general, totalDelBando],
   )
   const estado = revisarReparto(delBando, reparto, participantes, general)
-  const totalDe = (id: number) => totalDeBatalla(propias[id] ?? []) + (reparto.get(id) ?? 0)
-  const algoQueApuntar = participantes.some((id) => totalDe(id) > 0)
+  const esMago = (id: number) => {
+    const p = porId.get(id)
+    return p != null && esHechicero(p)
+  }
+  /** La experiencia NORMAL de cada uno: lo suyo que no es magia y su parte del bando. */
+  const totalDe = (id: number) => totalDeBatalla(separarLineas(propias[id] ?? []).normales) + (reparto.get(id) ?? 0)
+  /** La MÁGICA: sus acciones de magia, si es mago. */
+  const totalMagicoDe = (id: number) => (esMago(id) ? totalDeBatalla(separarLineas(propias[id] ?? []).magicas) : 0)
+  const recibe = (id: number) => totalDe(id) > 0 || totalMagicoDe(id) > 0
+  const algoQueApuntar = participantes.some(recibe)
 
   const motivoParaNoGuardar =
     campanaId == null
@@ -205,15 +221,23 @@ export function ExperienciaDeBatallaPage() {
     try {
       for (const id of participantes) {
         const total = totalDe(id)
-        if (total <= 0) continue
-        const nota = notaDeBatallaConjunta(
-          batalla.nombre,
-          campana?.nombre ?? null,
-          propias[id] ?? [],
-          reparto.get(id) ?? 0,
-          delBando,
-        )
-        await SpecialCharacterRepository.añadirExperiencia(id, total, nota)
+        const magico = totalMagicoDe(id)
+        if (total <= 0 && magico <= 0) continue
+        const { normales, magicas } = separarLineas(propias[id] ?? [])
+        if (total > 0) {
+          const nota = notaDeBatallaConjunta(
+            batalla.nombre,
+            campana?.nombre ?? null,
+            normales,
+            reparto.get(id) ?? 0,
+            delBando,
+          )
+          await SpecialCharacterRepository.añadirExperiencia(id, total, nota)
+        }
+        if (magico > 0) {
+          const nota = notaDeBatallaConjunta(batalla.nombre, campana?.nombre ?? null, magicas, 0, [])
+          await SpecialCharacterRepository.añadirExperiencia(id, magico, nota, 'magica')
+        }
         apuntados.push(porId.get(id)?.name ?? `#${id}`)
       }
       navegar('/renombre')
@@ -360,10 +384,13 @@ export function ExperienciaDeBatallaPage() {
                     const p = porId.get(id)
                     if (!p) return null
                     const suyas = propias[id] ?? []
-                    const propiasTotal = totalDeBatalla(suyas)
+                    const mago = esHechicero(p)
+                    const propiasTotal = totalDeBatalla(separarLineas(suyas).normales)
+                    const magico = totalMagicoDe(id)
                     const parte = reparto.get(id) ?? 0
                     const total = propiasTotal + parte
                     const resultado = p.experiencia + total
+                    const resultadoMagico = p.experienciaMagica + magico
                     const esGeneral = general === id
                     const estaAbierto = abierto === id
                     return (
@@ -413,6 +440,11 @@ export function ExperienciaDeBatallaPage() {
                             />
                             Propias
                             <b className="font-semibold tabular-nums">+{propiasTotal}</b>
+                            {mago && (
+                              <span className="text-bronze">
+                                · Magia <b className="font-semibold tabular-nums">+{magico}</b>
+                              </span>
+                            )}
                           </button>
 
                           {/* Su parte de lo del bando. */}
@@ -460,17 +492,32 @@ export function ExperienciaDeBatallaPage() {
                             <span className="w-9 font-display text-xl leading-none text-maroon tabular-nums">
                               +{total}
                             </span>
+                            {/* La mágica, al lado y en bronce: es otra bolsa. */}
+                            {mago && (
+                              <span
+                                className={clsx(
+                                  'flex items-baseline gap-1.5 border-l border-rule-dark/30 pl-2',
+                                  resultadoMagico > EXPERIENCIA_MAXIMA ? 'text-amber-700' : 'text-bronze',
+                                )}
+                                title="Experiencia mágica"
+                              >
+                                <span className="text-mini tabular-nums opacity-80">
+                                  {p.experienciaMagica} → {resultadoMagico}
+                                </span>
+                                <span className="font-display text-base leading-none tabular-nums">+{magico}</span>
+                              </span>
+                            )}
                           </span>
                         </div>
 
                         {estaAbierto && (
                           <div className="grid gap-3 border-t border-rule-dark/25 px-2.5 py-2.5 md:grid-cols-[minmax(0,1fr)_15rem]">
                             <TablaDeAcciones
-                              grupos={GRUPOS_DEL_PERSONAJE}
+                              grupos={mago ? GRUPOS_DEL_PERSONAJE_MAGO : GRUPOS_DEL_PERSONAJE}
                               lineas={suyas}
                               onPinchar={(clave) => pincharPropia(id, clave)}
-                              grupoAbierto="personaje"
-                              onAbrir={() => undefined}
+                              grupoAbierto={mago ? grupoPropio : 'personaje'}
+                              onAbrir={setGrupoPropio}
                               prefijo={`propias-${id}`}
                             />
                             <div className="self-start rounded-sm border border-rule-dark/45 bg-parchment">
@@ -494,8 +541,7 @@ export function ExperienciaDeBatallaPage() {
           {error ? (
             <span className="text-danger">{error}</span>
           ) : (
-            (motivoParaNoGuardar ??
-            `${participantes.filter((id) => totalDe(id) > 0).length} personajes reciben experiencia.`)
+            (motivoParaNoGuardar ?? `${participantes.filter(recibe).length} personajes reciben experiencia.`)
           )}
         </p>
         <Button variant="ghost" onClick={() => navegar('/renombre')} disabled={guardando}>

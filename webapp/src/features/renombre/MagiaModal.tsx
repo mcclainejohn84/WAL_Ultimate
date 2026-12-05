@@ -8,7 +8,8 @@
 // habilidades o sus cicatrices, y es la misma en todos los ejércitos en los
 // que aparezca. El constructor de listas solo la enseña.
 //
-// TODO SE PAGA CON EXPERIENCIA y todo deja apunte en su libro, como las
+// TODO SE PAGA CON EXPERIENCIA MÁGICA —la del mago, aparte de la normal, que
+// solo paga habilidades (ver TipoDeExperiencia)— y todo deja apunte en su libro, como las
 // habilidades de personaje: el saldo manda arriba, lo que no se puede pagar no
 // se ofrece y se dice cuánto falta. Quitar algo devuelve lo que costó.
 //
@@ -117,7 +118,7 @@ export function MagiaModal({
   // sin cerrar el diálogo, y un saldo congelado dejaría comprar dos veces lo
   // que solo se puede pagar una.
   const { data: experiencia, reload: recargarExperiencia } = useAsync(() =>
-    SpecialCharacterRepository.totalExperiencia(personaje.id),
+    SpecialCharacterRepository.totalExperiencia(personaje.id, 'magica'),
   )
 
   /**
@@ -211,10 +212,10 @@ export function MagiaModal({
 
   // ---- Compra y devolución de cualquier cosa de las listas ---------------
   function comprar(clave: string, nombre: string, coste: number) {
-    void hacer(() => SpecialCharacterRepository.anadirHabilidad(personaje.id, clave, nombre, coste))
+    void hacer(() => SpecialCharacterRepository.anadirHabilidad(personaje.id, clave, nombre, coste, 'magica'))
   }
   function devolver(clave: string, nombre: string, devolucion: number) {
-    void hacer(() => SpecialCharacterRepository.quitarHabilidad(personaje.id, clave, nombre, devolucion))
+    void hacer(() => SpecialCharacterRepository.quitarHabilidad(personaje.id, clave, nombre, devolucion, 'magica'))
   }
 
   /** Las habilidades mágicas de un tipo que de verdad tiene, listas para pintar. */
@@ -278,7 +279,7 @@ export function MagiaModal({
         <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 border-b border-rule-dark/30 bg-parchment-dark/25 px-2.5 py-1.5">
           <div>
             <span className="block text-micro font-semibold uppercase tracking-[0.18em] text-ink-soft">
-              Experiencia disponible
+              Experiencia mágica
             </span>
             <b className="font-display text-2xl leading-none text-maroon tabular-nums">{saldo}</b>
           </div>
@@ -405,7 +406,7 @@ export function MagiaModal({
                       setPorQuitar({
                         titulo: 'Retroceder la senda',
                         confirmar: 'Sí, retroceder',
-                        mensaje: `La senda de ${enMinusculas(path.name)} va a retroceder al nivel ${nivel} y se le devolverán ${devolucion} puntos de experiencia a ${personaje.name}. Quedará apuntado en su libro.`,
+                        mensaje: `La senda de ${enMinusculas(path.name)} va a retroceder al nivel ${nivel} y se le devolverán ${devolucion} puntos de experiencia mágica a ${personaje.name}. Quedará apuntado en su libro.`,
                         hacer: () =>
                           SpecialCharacterRepository.bajarSenda(
                             personaje.id,
@@ -419,7 +420,7 @@ export function MagiaModal({
                     onOlvidar={(path, devolucion, nombre) =>
                       setPorQuitar({
                         titulo: 'Olvidar la senda',
-                        mensaje: `¿Seguro que ${personaje.name} olvida la senda de ${nombre}? Se le devolverán ${devolucion} puntos de experiencia y quedará apuntado en su libro.`,
+                        mensaje: `¿Seguro que ${personaje.name} olvida la senda de ${nombre}? Se le devolverán ${devolucion} puntos de experiencia mágica y quedará apuntado en su libro.`,
                         hacer: () => SpecialCharacterRepository.olvidarSenda(personaje.id, path.id, nombre, devolucion),
                       })
                     }
@@ -450,7 +451,7 @@ export function MagiaModal({
                     onQuitar={(h, devuelve) =>
                       setPorQuitar({
                         titulo: 'Quitar la habilidad mágica',
-                        mensaje: `¿Seguro que le quitas "${h.nombre}" a ${personaje.name}? Se le devolverán ${devuelve} puntos de experiencia y quedará apuntado en su libro.`,
+                        mensaje: `¿Seguro que le quitas "${h.nombre}" a ${personaje.name}? Se le devolverán ${devuelve} puntos de experiencia mágica y quedará apuntado en su libro.`,
                         hacer: async () => devolver(h.clave, h.nombre, devuelve),
                       })
                     }
@@ -480,7 +481,7 @@ export function MagiaModal({
                       onQuitar={(h, devuelve) =>
                         setPorQuitar({
                           titulo: 'Quitar el saber arcano',
-                          mensaje: `¿Seguro que le quitas "${h.nombre}" a ${personaje.name}? Se le devolverán ${devuelve} puntos de experiencia y quedará apuntado en su libro.`,
+                          mensaje: `¿Seguro que le quitas "${h.nombre}" a ${personaje.name}? Se le devolverán ${devuelve} puntos de experiencia mágica y quedará apuntado en su libro.`,
                           hacer: async () => devolver(h.clave, h.nombre, devuelve),
                         })
                       }
@@ -500,7 +501,7 @@ export function MagiaModal({
                     onQuitar={(hechizo, devuelve) =>
                       setPorQuitar({
                         titulo: 'Quitar el pergamino',
-                        mensaje: `¿Seguro que le quitas el pergamino de "${hechizo.name}" a ${personaje.name}? Se le devolverán ${devuelve} puntos de experiencia.`,
+                        mensaje: `¿Seguro que le quitas el pergamino de "${hechizo.name}" a ${personaje.name}? Se le devolverán ${devuelve} puntos de experiencia mágica.`,
                         hacer: async () =>
                           devolver(claveDePergamino(hechizo.id), `Pergamino: ${hechizo.name}`, devuelve),
                       })
@@ -651,8 +652,8 @@ function PestanaDeSendas({
                                     ? 'Una senda nueva no puede pasar del nivel de la senda inicial'
                                     : nivel > senda.level
                                       ? noLlega
-                                        ? `Faltan ${salto - saldo} de experiencia`
-                                        : `Subir a nivel ${nivel} (${NOMBRE_DEL_NIVEL[nivel]}) por ${salto} de experiencia`
+                                        ? `Faltan ${salto - saldo} de experiencia mágica`
+                                        : `Subir a nivel ${nivel} (${NOMBRE_DEL_NIVEL[nivel]}) por ${salto} de experiencia mágica`
                                       : `Bajar a nivel ${nivel} (${NOMBRE_DEL_NIVEL[nivel]}) y devolver ${salto}`
                               }
                               className={clsx(
@@ -674,7 +675,7 @@ function PestanaDeSendas({
                         disabled={ocupado || !path}
                         onClick={() => path && onOlvidar(path, pagado, nombre)}
                         aria-label={`Olvidar ${nombre}`}
-                        title={`Olvidarla y devolver ${pagado} de experiencia`}
+                        title={`Olvidarla y devolver ${pagado} de experiencia mágica`}
                         className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-ink-soft/70 transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-40"
                       >
                         <TrashIcon className="h-3.5 w-3.5" />
@@ -829,7 +830,7 @@ function ListaComprable({
                             disabled={ocupado}
                             onClick={() => onQuitar(h, devolucion(h))}
                             aria-label={`Quitar ${h.nombre}`}
-                            title={`Quitarla y devolver ${devolucion(h)} de experiencia`}
+                            title={`Quitarla y devolver ${devolucion(h)} de experiencia mágica`}
                             className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-ink-soft/70 transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-40"
                           >
                             <TrashIcon className="h-3.5 w-3.5" />
@@ -935,7 +936,7 @@ function PestanaDePergaminos({
                     disabled={ocupado}
                     onClick={() => onQuitar(hechizo, devuelve)}
                     aria-label={`Quitar el pergamino de ${hechizo.name}`}
-                    title={`Quitarlo y devolver ${devuelve} de experiencia`}
+                    title={`Quitarlo y devolver ${devuelve} de experiencia mágica`}
                     className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm text-ink-soft/70 transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-40"
                   >
                     <TrashIcon className="h-3.5 w-3.5" />

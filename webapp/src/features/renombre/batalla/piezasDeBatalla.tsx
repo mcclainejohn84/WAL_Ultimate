@@ -13,6 +13,7 @@ import {
   ACCIONES_DE_BATALLA,
   ACCION_POR_CLAVE,
   GRUPOS_DE_ACCIONES,
+  TODOS_LOS_GRUPOS,
   cambiarCantidad,
   cambiarPuntos,
   cambiarRango,
@@ -218,7 +219,7 @@ export function LineasApuntadas({
           {lineas.map((l) => {
             const accion = ACCION_POR_CLAVE.get(l.clave)
             if (!accion) return null
-            const cursiva = GRUPOS_DE_ACCIONES.find((g) => g.clave === accion.grupo)?.cursiva
+            const cursiva = TODOS_LOS_GRUPOS.find((g) => g.clave === accion.grupo)?.cursiva
             return (
               <li key={l.id} className="px-2.5 py-1.5">
                 {/* Una línea: lo que es, sus puntos y quitarla. Debajo,

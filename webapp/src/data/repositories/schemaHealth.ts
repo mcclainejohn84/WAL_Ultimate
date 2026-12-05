@@ -92,6 +92,7 @@ const CHECKS: SchemaCheck[] = [
   { label: 'Trasfondo del personaje', probe: 'SELECT background FROM units LIMIT 1' },
   { label: 'Retrato del personaje de renombre', probe: 'SELECT portrait_key FROM units LIMIT 1' },
   { label: 'Experiencia de los Personajes de Renombre', probe: 'SELECT amount FROM unit_experience_log LIMIT 1' },
+  { label: 'Experiencia mágica de los magos', probe: 'SELECT kind FROM unit_experience_log LIMIT 1' },
   { label: 'Personajes de Renombre ocultos', probe: 'SELECT hidden FROM units LIMIT 1' },
   { label: 'Autor del personaje de renombre', probe: 'SELECT user_id FROM units LIMIT 1' },
   {

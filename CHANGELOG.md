@@ -13,6 +13,15 @@ es posterior a `0.9`, aunque como número decimal sería menor.
 
 ---
 
+## 0.238 — 05/12/2026 11:52
+
+- Experiencia mágica de los magos, aparte de la normal: la normal paga las habilidades (y la Forja); la mágica paga solo lo de la sección de magia (sendas, saberes, pergaminos y habilidades mágicas). La ventana de magia cobra y devuelve de la mágica.
+  - En la experiencia de un mago, debajo de la normal, la sección "Experiencia mágica" con su barra, su libro de apuntes y cómo apuntarla: de un evento o pasándole experiencia normal ("Pasar de la normal"; deja un apunte en cada bolsa).
+  - Experiencia de batalla (de un personaje y de la batalla entera): los magos tienen además la tabla "Acciones mágicas" (hechizos lanzados de nivel 1 a 4, Energía total, dispersiones, Disfunciones y bajas causadas). Lo que suman va a su experiencia mágica en un apunte aparte.
+  - La ficha avanzada y la lámina clásica de un mago enseñan su experiencia mágica.
+  - Lo de magia comprado antes de esta versión se pagó con experiencia normal: si se quita ahora, lo que se devuelve va a la mágica.
+- Base de datos: `unit_experience_log.kind` ('normal' | 'magica'). Ya aplicada en producción; el Worker la trae también entre sus migraciones.
+
 ## 0.237 — 01/12/2026 14:30
 
 - Hojas de Unidad: los personajes de renombre van en su propia sección, "Personajes de Renombre", delante de las demás, y no salen hasta marcar "Incluir personajes de renombre" en "Tus hojas". Cada visita empieza sin ellos.

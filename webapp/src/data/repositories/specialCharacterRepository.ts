@@ -54,6 +54,19 @@ import type { UnitSummary } from '@/data/repositories/unitRepository'
  */
 export const EXPERIENCIA_MAXIMA = 200
 
+/**
+ * LAS DOS BOLSAS DE EXPERIENCIA de un personaje, en el mismo libro.
+ *
+ *  - `normal`: la de todos. Paga las habilidades (y los objetos de la Forja).
+ *  - `magica`: solo los magos. Sale de las acciones mágicas de una batalla o
+ *    de pasarle experiencia normal, y paga solo lo de la sección de magia:
+ *    sendas, saberes, pergaminos y habilidades mágicas.
+ *
+ * Cada apunte dice de cuál es (columna `kind`); los de antes de que hubiera
+ * dos son todos normales.
+ */
+export type TipoDeExperiencia = 'normal' | 'magica'
+
 /** Un apunte del libro de experiencia. */
 export interface ApunteDeExperiencia {
   id: number
@@ -70,21 +83,28 @@ export interface ApunteDeExperiencia {
    * sí guarda el nombre de quien lo hizo.
    */
   userId: number | null
+  tipo: TipoDeExperiencia
 }
 
 /** Un personaje de renombre en el listado: su unidad, más lo que solo él tiene. */
 export interface PersonajeEspecial extends UnitSummary {
   /** URL del retrato, ya resuelta. null = sin foto. */
   portraitUrl: string | null
-  /** Suma de todos los apuntes. */
+  /** Suma de los apuntes de experiencia NORMAL. */
   experiencia: number
+  /** Suma de los de experiencia MÁGICA (solo la tienen los magos). */
+  experienciaMagica: number
 }
 
-function conRetrato(unidad: UnitSummary, experiencia: number): PersonajeEspecial {
+function conRetrato(
+  unidad: UnitSummary,
+  experiencia: { normal: number; magica: number } | undefined,
+): PersonajeEspecial {
   return {
     ...unidad,
     portraitUrl: unidad.portraitKey ? imageUrl(unidad.portraitKey) : null,
-    experiencia,
+    experiencia: experiencia?.normal ?? 0,
+    experienciaMagica: experiencia?.magica ?? 0,
   }
 }
 
@@ -95,19 +115,21 @@ function conRetrato(unidad: UnitSummary, experiencia: number): PersonajeEspecial
  * facción puede tener quince, y quince viajes a la red para sumar cuatro
  * enteros es un desperdicio que además se nota al pintar.
  */
-async function experienciaDe(unitIds: number[]): Promise<Map<number, number>> {
-  const total = new Map<number, number>()
+async function experienciaDe(unitIds: number[]): Promise<Map<number, { normal: number; magica: number }>> {
+  const total = new Map<number, { normal: number; magica: number }>()
   if (unitIds.length === 0) return total
   const marcas = unitIds.map(() => '?').join(',')
   const filas = await query(
-    `SELECT unit_id, COALESCE(SUM(amount), 0) AS total
+    `SELECT unit_id,
+            COALESCE(SUM(CASE WHEN kind = 'magica' THEN 0 ELSE amount END), 0) AS normal,
+            COALESCE(SUM(CASE WHEN kind = 'magica' THEN amount ELSE 0 END), 0) AS magica
        FROM unit_experience_log
       WHERE unit_id IN (${marcas})
       GROUP BY unit_id`,
     unitIds,
-    (row) => ({ unitId: row.unit_id as number, total: row.total as number }),
+    (row) => ({ unitId: row.unit_id as number, normal: row.normal as number, magica: row.magica as number }),
   )
-  for (const f of filas) total.set(f.unitId, f.total)
+  for (const f of filas) total.set(f.unitId, { normal: f.normal, magica: f.magica })
   return total
 }
 
@@ -120,7 +142,7 @@ export const SpecialCharacterRepository = {
   async listByFaction(factionId: number): Promise<PersonajeEspecial[]> {
     const unidades = (await UnitRepository.listByFaction(factionId)).filter((u) => u.isSpecialCharacter)
     const exp = await experienciaDe(unidades.map((u) => u.id))
-    return unidades.map((u) => conRetrato(u, exp.get(u.id) ?? 0))
+    return unidades.map((u) => conRetrato(u, exp.get(u.id)))
   },
 
   /**
@@ -134,7 +156,7 @@ export const SpecialCharacterRepository = {
     const yo = getCurrentUser()?.id ?? null
     const unidades = (await UnitRepository.listAll()).filter((u) => u.isSpecialCharacter && esVisiblePara(u, yo))
     const exp = await experienciaDe(unidades.map((u) => u.id))
-    return unidades.map((u) => conRetrato(u, exp.get(u.id) ?? 0))
+    return unidades.map((u) => conRetrato(u, exp.get(u.id)))
   },
 
   /**
@@ -291,14 +313,16 @@ export const SpecialCharacterRepository = {
         note: (row.note as string) ?? null,
         createdAt: row.created_at as string,
         userId: (row.user_id as number) ?? null,
+        tipo: row.kind === 'magica' ? 'magica' : 'normal',
       }),
     )
   },
 
-  /** El total de un personaje, sumado en SQL y no en el cliente. */
-  async totalExperiencia(unitId: number): Promise<number> {
+  /** El saldo de una de sus dos bolsas, sumado en SQL y no en el cliente. */
+  async totalExperiencia(unitId: number, tipo: TipoDeExperiencia = 'normal'): Promise<number> {
     const filas = await query(
-      'SELECT COALESCE(SUM(amount), 0) AS total FROM unit_experience_log WHERE unit_id = ?',
+      `SELECT COALESCE(SUM(amount), 0) AS total FROM unit_experience_log
+        WHERE unit_id = ? AND ${tipo === 'magica' ? "kind = 'magica'" : "kind <> 'magica'"}`,
       [unitId],
       (row) => row.total as number,
     )
@@ -310,20 +334,45 @@ export const SpecialCharacterRepository = {
    * propósito — es el registro de lo que pasó en una partida. Corregirse es
    * apuntar otra cosa, incluso negativa, con su motivo.
    */
-  async añadirExperiencia(unitId: number, amount: number, note: string): Promise<void> {
-    await exec('INSERT INTO unit_experience_log (unit_id, amount, note, created_at, user_id) VALUES (?, ?, ?, ?, ?)', [
-      unitId,
-      Math.round(amount),
-      note.trim() || null,
-      new Date().toISOString(),
-      getCurrentUser()?.id ?? null,
-    ])
+  async añadirExperiencia(
+    unitId: number,
+    amount: number,
+    note: string,
+    tipo: TipoDeExperiencia = 'normal',
+  ): Promise<void> {
+    await exec(
+      'INSERT INTO unit_experience_log (unit_id, amount, note, created_at, user_id, kind) VALUES (?, ?, ?, ?, ?, ?)',
+      [unitId, Math.round(amount), note.trim() || null, new Date().toISOString(), getCurrentUser()?.id ?? null, tipo],
+    )
     await ChangeLogRepository.record(
       'personaje',
       'editar',
-      `Apuntó ${amount > 0 ? '+' : ''}${Math.round(amount)} de experiencia${note.trim() ? ` (${note.trim()})` : ''}`,
+      `Apuntó ${amount > 0 ? '+' : ''}${Math.round(amount)} de experiencia${tipo === 'magica' ? ' mágica' : ''}${
+        note.trim() ? ` (${note.trim()})` : ''
+      }`,
       unitId,
     )
+  },
+
+  /**
+   * UN MAGO PASA EXPERIENCIA NORMAL A MÁGICA: dos apuntes en el mismo lote,
+   * uno que la quita de la normal y otro que la pone en la mágica. Al revés no
+   * se puede: la mágica solo vale para la magia.
+   *
+   * Quien llama comprueba antes que hay saldo normal suficiente.
+   */
+  async transferirAMagica(unitId: number, cantidad: number): Promise<void> {
+    const n = Math.abs(Math.round(cantidad))
+    if (n === 0) return
+    const ahora = new Date().toISOString()
+    const yo = getCurrentUser()?.id ?? null
+    const sql =
+      'INSERT INTO unit_experience_log (unit_id, amount, note, created_at, user_id, kind) VALUES (?, ?, ?, ?, ?, ?)'
+    await execBatch([
+      { sql, params: [unitId, -n, 'Pasada a experiencia mágica', ahora, yo, 'normal'] },
+      { sql, params: [unitId, n, 'Pasada desde la experiencia normal', ahora, yo, 'magica'] },
+    ])
+    await ChangeLogRepository.record('personaje', 'editar', `Pasó ${n} de experiencia normal a mágica`, unitId)
   },
 
   // --------------------------------------------------------------------------
@@ -364,9 +413,20 @@ export const SpecialCharacterRepository = {
    * donde explicarle nada a nadie, y porque un máster puede querer regalar una
    * habilidad a un personaje tieso.
    */
-  async anadirHabilidad(unitId: number, clave: string, nombre: string, coste: number): Promise<void> {
+  async anadirHabilidad(
+    unitId: number,
+    clave: string,
+    nombre: string,
+    coste: number,
+    tipo: TipoDeExperiencia = 'normal',
+  ): Promise<void> {
     if (coste !== 0) {
-      await SpecialCharacterRepository.añadirExperiencia(unitId, -Math.abs(coste), `Añadida habilidad "${nombre}"`)
+      await SpecialCharacterRepository.añadirExperiencia(
+        unitId,
+        -Math.abs(coste),
+        `Añadida habilidad "${nombre}"`,
+        tipo,
+      )
     }
     await exec('INSERT OR IGNORE INTO unit_skills (unit_id, skill_key, created_at, user_id) VALUES (?, ?, ?, ?)', [
       unitId,
@@ -386,10 +446,21 @@ export const SpecialCharacterRepository = {
    * apuntes lo cuenta todo: queda "Añadida habilidad X, -50" y debajo "Quitada
    * la habilidad X, +50". Nadie puede hacer trampa en silencio.
    */
-  async quitarHabilidad(unitId: number, clave: string, nombre: string, coste: number): Promise<void> {
+  async quitarHabilidad(
+    unitId: number,
+    clave: string,
+    nombre: string,
+    coste: number,
+    tipo: TipoDeExperiencia = 'normal',
+  ): Promise<void> {
     await exec('DELETE FROM unit_skills WHERE unit_id = ? AND skill_key = ?', [unitId, clave])
     if (coste !== 0) {
-      await SpecialCharacterRepository.añadirExperiencia(unitId, Math.abs(coste), `Quitada la habilidad "${nombre}"`)
+      await SpecialCharacterRepository.añadirExperiencia(
+        unitId,
+        Math.abs(coste),
+        `Quitada la habilidad "${nombre}"`,
+        tipo,
+      )
     }
   },
 
@@ -399,8 +470,8 @@ export const SpecialCharacterRepository = {
   // Van en la tabla de la unidad (unit_magic_paths, ver MagicRepository) y no
   // en la de la lista: la magia de un personaje con nombre propio es suya y la
   // misma en todos los ejércitos. Lo que se añade aquí es el DINERO: subir de
-  // nivel o abrir una senda se paga con experiencia y deja su apunte, igual
-  // que una habilidad.
+  // nivel o abrir una senda se paga con experiencia MÁGICA y deja su apunte,
+  // igual que una habilidad.
   //
   // EN ESTE ORDEN, como en `anadirHabilidad`: primero el apunte y después la
   // senda. Si la red falla a medias, mejor el cobro sin la senda —que se ve en
@@ -419,7 +490,12 @@ export const SpecialCharacterRepository = {
     sortOrder: number,
   ): Promise<void> {
     if (coste !== 0) {
-      await SpecialCharacterRepository.añadirExperiencia(unitId, -Math.abs(coste), `Aprendió la senda de ${nombre}`)
+      await SpecialCharacterRepository.añadirExperiencia(
+        unitId,
+        -Math.abs(coste),
+        `Aprendió la senda de ${nombre}`,
+        'magica',
+      )
     }
     await MagicRepository.addUnitPath(unitId, pathId, nivel, sortOrder)
   },
@@ -427,7 +503,12 @@ export const SpecialCharacterRepository = {
   /** Sube una senda a `nivel`, cobrando lo que cueste ese nivel. */
   async subirSenda(unitId: number, pathId: number, nombre: string, nivel: number, coste: number): Promise<void> {
     if (coste !== 0) {
-      await SpecialCharacterRepository.añadirExperiencia(unitId, -Math.abs(coste), `${nombre} a nivel ${nivel}`)
+      await SpecialCharacterRepository.añadirExperiencia(
+        unitId,
+        -Math.abs(coste),
+        `${nombre} a nivel ${nivel}`,
+        'magica',
+      )
     }
     await MagicRepository.setUnitPathLevel(unitId, pathId, nivel)
   },
@@ -440,6 +521,7 @@ export const SpecialCharacterRepository = {
         unitId,
         Math.abs(devolucion),
         `${nombre} vuelve a nivel ${nivel}`,
+        'magica',
       )
     }
   },
@@ -448,7 +530,12 @@ export const SpecialCharacterRepository = {
   async olvidarSenda(unitId: number, pathId: number, nombre: string, devolucion: number): Promise<void> {
     await MagicRepository.removeUnitPath(unitId, pathId)
     if (devolucion !== 0) {
-      await SpecialCharacterRepository.añadirExperiencia(unitId, Math.abs(devolucion), `Olvidó la senda de ${nombre}`)
+      await SpecialCharacterRepository.añadirExperiencia(
+        unitId,
+        Math.abs(devolucion),
+        `Olvidó la senda de ${nombre}`,
+        'magica',
+      )
     }
   },
 
@@ -528,8 +615,9 @@ export const SpecialCharacterRepository = {
     }
 
     // Lo que había, para el apunte del Log.
-    const [experiencia, habilidades, cicatrices] = await Promise.all([
+    const [experiencia, magica, habilidades, cicatrices] = await Promise.all([
       SpecialCharacterRepository.totalExperiencia(unitId).catch(() => 0),
+      SpecialCharacterRepository.totalExperiencia(unitId, 'magica').catch(() => 0),
       SpecialCharacterRepository.listHabilidades(unitId),
       SpecialCharacterRepository.listCicatrices(unitId),
     ])
@@ -555,7 +643,7 @@ export const SpecialCharacterRepository = {
     }
 
     const partes = [
-      `${experiencia} de experiencia`,
+      `${experiencia} de experiencia${magica !== 0 ? ` y ${magica} de experiencia mágica` : ''}`,
       `${habilidades.length} ${habilidades.length === 1 ? 'habilidad' : 'habilidades'}`,
       `${cicatrices.length} ${cicatrices.length === 1 ? 'cicatriz' : 'cicatrices'}`,
     ]

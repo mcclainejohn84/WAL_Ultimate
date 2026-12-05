@@ -256,3 +256,8 @@ CREATE INDEX IF NOT EXISTS idx_unit_campaigns_campaign ON unit_campaigns(campaig
 -- ----------------------------------------------------------------------------
 ALTER TABLE army_list_shares ADD COLUMN can_edit INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE army_lists ADD COLUMN updated_by INTEGER;
+
+-- ----------------------------------------------------------------------------
+-- EXPERIENCIA MÁGICA: cada apunte del libro dice de qué bolsa es.
+-- ----------------------------------------------------------------------------
+ALTER TABLE unit_experience_log ADD COLUMN kind TEXT NOT NULL DEFAULT 'normal';

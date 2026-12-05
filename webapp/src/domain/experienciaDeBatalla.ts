@@ -18,7 +18,7 @@
 // y se prueban sin navegador.
 // ============================================================================
 
-export type GrupoDeAccion = 'personaje' | 'victoria' | 'bajas' | 'diferencia'
+export type GrupoDeAccion = 'personaje' | 'victoria' | 'bajas' | 'diferencia' | 'magia'
 
 export interface AccionDeBatalla {
   clave: string
@@ -89,6 +89,27 @@ export const GRUPOS_DE_ACCIONES: GrupoDeAcciones[] = [
   },
 ]
 
+/**
+ * LAS ACCIONES MÁGICAS, solo para los magos (Tabla de Acciones de Magia). Son
+ * del mago que las hizo, como las del personaje, pero lo que dan es
+ * experiencia MÁGICA: la que paga la magia (sendas, saberes, pergaminos…) y
+ * no las habilidades.
+ */
+export const GRUPO_MAGICO: GrupoDeAcciones = {
+  clave: 'magia',
+  titulo: 'Acciones mágicas',
+  cursiva: true,
+  reparto:
+    'Solo los magos. Sus puntos son experiencia mágica del mago que las ha conseguido: sirven para su magia ' +
+    '(sendas, saberes, pergaminos…), no para sus habilidades.',
+}
+
+/** La tabla entera de un mago: la de todos más la de magia. */
+export const GRUPOS_DEL_MAGO: GrupoDeAcciones[] = [...GRUPOS_DE_ACCIONES, GRUPO_MAGICO]
+
+/** Todos los grupos que existen, para buscar el de una acción cualquiera. */
+export const TODOS_LOS_GRUPOS = GRUPOS_DEL_MAGO
+
 const a = (
   clave: string,
   texto: string,
@@ -150,6 +171,18 @@ export const ACCIONES_DE_BATALLA: AccionDeBatalla[] = [
   a('diferencia-1000', 'Por ganar a un ejército 1000 puntos mayor que el tuyo', 5, 'diferencia', {
     excluyente: 'diferencia',
   }),
+  // --- Magia (solo los magos; dan experiencia MÁGICA) ---
+  a('hechizo-1', 'Por cada hechizo de nivel 1 lanzado con éxito', 1, 'magia', { porCada: true }),
+  a('hechizo-2', 'Por cada hechizo de nivel 2 lanzado con éxito', 1, 'magia', { porCada: true }),
+  a('hechizo-3', 'Por cada hechizo de nivel 3 lanzado con éxito', 2, 'magia', { porCada: true }),
+  a('hechizo-4', 'Por cada hechizo de nivel 4 lanzado con éxito', 2, 'magia', { porCada: true }),
+  a('energia-total', 'Por cada hechizo lanzado con Energía total', 1, 'magia', { porCada: true }),
+  a('dispersado', 'Por cada hechizo dispersado con éxito', 1, 'magia', { porCada: true }),
+  a('disfuncion', 'Por sobrevivir a una Disfunción', 1, 'magia', { porCada: true }),
+  a('cicatriz-disfuncion', 'Por recibir alguna cicatriz de guerra en una Disfunción', 1, 'magia'),
+  a('bajas-magia-10', 'Por causar entre 10 – 15 bajas', 2, 'magia', { excluyente: 'bajas-magia' }),
+  a('bajas-magia-16', 'Por causar entre 16 – 20 bajas', 3, 'magia', { excluyente: 'bajas-magia' }),
+  a('bajas-magia-20', 'Por causar más de 20 bajas', 4, 'magia', { excluyente: 'bajas-magia' }),
 ]
 
 export const ACCION_POR_CLAVE = new Map(ACCIONES_DE_BATALLA.map((x) => [x.clave, x]))
@@ -243,6 +276,16 @@ export function totalDeBatalla(lineas: LineaApuntada[]): number {
 }
 
 /** Cuántas veces está elegida una acción (para el contador de la lista). */
+/** Si una línea es de experiencia mágica (las acciones de magia). */
+export function esLineaMagica(linea: LineaApuntada): boolean {
+  return ACCION_POR_CLAVE.get(linea.clave)?.grupo === 'magia'
+}
+
+/** Las líneas, separadas por la bolsa a la que van: la normal y la mágica. */
+export function separarLineas(lineas: LineaApuntada[]): { normales: LineaApuntada[]; magicas: LineaApuntada[] } {
+  return { normales: lineas.filter((l) => !esLineaMagica(l)), magicas: lineas.filter(esLineaMagica) }
+}
+
 export function vecesElegida(lineas: LineaApuntada[], clave: string): number {
   return lineas.filter((l) => l.clave === clave).reduce((s, l) => s + l.cantidad, 0)
 }
@@ -277,6 +320,8 @@ export function notaDeBatalla(nombre: string, lineas: LineaApuntada[]): string {
 // ===========================================================================
 
 export const GRUPOS_DEL_PERSONAJE = GRUPOS_DE_ACCIONES.filter((g) => g.clave === 'personaje')
+/** Lo propio de un mago en una batalla con varios: sus acciones y las de magia. */
+export const GRUPOS_DEL_PERSONAJE_MAGO = [...GRUPOS_DEL_PERSONAJE, GRUPO_MAGICO]
 export const GRUPOS_DEL_BANDO = GRUPOS_DE_ACCIONES.filter((g) => g.clave !== 'personaje')
 
 /** Lo que suman las líneas de un grupo. */
